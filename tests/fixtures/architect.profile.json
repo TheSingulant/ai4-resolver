@@ -1,0 +1,27 @@
+{
+  "profile": {
+    "displayName": "The Singulant",
+    "web2Url": "https://thesingulant.ai"
+  },
+  "cryptoVerifications": [
+    {
+      "symbol": "MATIC",
+      "address": "0xa3ac252805dbc452c232dfb2b5eef7f3f274501d",
+      "type": "owner"
+    }
+  ],
+  "metadata": {
+    "domain": "architect.ai4",
+    "tokenId": "46427832994181145972974667562215467394271885446632259415522390644153315304605",
+    "namehash": "0x66a538e50d11aeaf95cff1ce057b7aa2255290266f4073576beb08450239249d",
+    "blockchain": "MATIC",
+    "networkId": 137,
+    "owner": "0xa3ac252805dbc452c232dfb2b5eef7f3f274501d",
+    "resolver": "0xa9a6a3626993d487d2dbda3173cf58ca1a9d9e9f",
+    "registry": "0xa9a6a3626993d487d2dbda3173cf58ca1a9d9e9f",
+    "type": "Uns"
+  },
+  "records": {
+    "ipfs.html.value": "QmWveYZZ2rmFJufYJ2kE7eqyXvTnHuDuLxsENhN7NHjp6S"
+  }
+}

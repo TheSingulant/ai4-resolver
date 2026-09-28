@@ -1,0 +1,290 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai4.local/schemas/agent-profile-v0.json",
+  "title": "AI4AgentProfile",
+  "description": "Phase 2A normalized profile. Identity is not trust. Status values are never fabricated.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "name",
+    "simulation",
+    "resolution",
+    "identity",
+    "binding",
+    "wallets",
+    "services",
+    "trust",
+    "authority",
+    "status"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "ai4.agent-profile.v0" },
+    "name": { "type": "string", "examples": ["architect.ai4"] },
+    "simulation": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["label"],
+      "properties": {
+        "label": { "const": "SIMULATED / NOT ON-CHAIN" }
+      }
+    },
+    "resolution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "naming_service",
+        "chain",
+        "chain_name",
+        "registry",
+        "proxy_reader",
+        "token_id",
+        "namehash",
+        "owner",
+        "resolver",
+        "owner_status",
+        "records",
+        "source",
+        "rpc_source",
+        "status",
+        "notes"
+      ],
+      "properties": {
+        "provider": { "const": "unstoppable" },
+        "naming_service": { "const": "UNS" },
+        "chain": { "const": "eip155:137" },
+        "chain_name": { "const": "Polygon" },
+        "registry": { "type": "string" },
+        "proxy_reader": { "type": "string" },
+        "token_id": { "type": ["string", "null"] },
+        "namehash": { "type": ["string", "null"] },
+        "owner": { "type": ["string", "null"] },
+        "resolver": { "type": ["string", "null"] },
+        "owner_status": { "enum": ["resolved", "unavailable", "unsupported"] },
+        "records": { "type": "object", "additionalProperties": { "type": "string" } },
+        "source": {
+          "enum": ["proxy_reader", "resolution_api", "profile_api", "fixture"]
+        },
+        "rpc_source": { "type": ["string", "null"] },
+        "status": { "$ref": "#/$defs/fieldStatus" },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "standard",
+        "caip19",
+        "agent_registry",
+        "agent_id",
+        "agent_uri",
+        "registry_address",
+        "chain",
+        "nft_owner",
+        "pointer_keys",
+        "agent_wallet",
+        "registration_name",
+        "status",
+        "notes"
+      ],
+      "properties": {
+        "standard": { "enum": ["ERC-8004", "none", "unknown"] },
+        "caip19": { "type": ["string", "null"] },
+        "agent_registry": { "type": ["string", "null"] },
+        "agent_id": { "type": ["string", "null"] },
+        "agent_uri": { "type": ["string", "null"] },
+        "registry_address": { "type": ["string", "null"] },
+        "chain": { "type": ["string", "null"] },
+        "nft_owner": { "type": ["string", "null"] },
+        "pointer_keys": { "type": "array", "items": { "type": "string" } },
+        "agent_wallet": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["address", "source", "status", "notes"],
+          "properties": {
+            "address": { "type": ["string", "null"] },
+            "source": { "enum": ["erc8004.getAgentWallet", "none"] },
+            "status": { "enum": ["resolved", "unavailable"] },
+            "notes": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "registration_name": { "type": ["string", "null"] },
+        "status": { "$ref": "#/$defs/fieldStatus" },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "rule", "owners_checksum_equal", "notes"],
+      "properties": {
+        "status": {
+          "enum": ["declared", "verified", "unverified", "conflict", "unavailable"]
+        },
+        "rule": { "const": "phase-2a-owner-checksum" },
+        "owners_checksum_equal": { "type": ["boolean", "null"] },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "wallets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["payment", "status", "notes"],
+      "properties": {
+        "payment": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/payment" }
+        },
+        "status": { "$ref": "#/$defs/fieldStatus" },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "services": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["catalog_authority", "mcp", "a2a", "web", "other", "notes"],
+      "properties": {
+        "catalog_authority": { "enum": ["erc8004", "unstoppable", "none"] },
+        "mcp": { "$ref": "#/$defs/service" },
+        "a2a": { "$ref": "#/$defs/service" },
+        "web": { "$ref": "#/$defs/service" },
+        "other": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "endpoint", "version", "source", "status", "notes"],
+            "properties": {
+              "name": { "type": "string" },
+              "endpoint": { "type": "string" },
+              "version": { "type": ["string", "null"] },
+              "source": { "enum": ["erc8004.services", "unstoppable.record"] },
+              "status": { "$ref": "#/$defs/fieldStatus" },
+              "notes": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "trust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["proof", "supported_trust", "notes"],
+      "properties": {
+        "proof": { "$ref": "#/$defs/service" },
+        "supported_trust": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["values", "status", "notes"],
+          "properties": {
+            "values": { "type": "array", "items": { "type": "string" } },
+            "status": { "enum": ["declared", "unavailable", "conflict"] },
+            "notes": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy", "source", "status", "record_keys", "drift", "notes"],
+      "properties": {
+        "policy": { "type": ["string", "null"] },
+        "source": { "enum": ["erc8004.services", "unstoppable.record", "both", "none"] },
+        "status": { "enum": ["declared", "unavailable", "unsupported", "conflict"] },
+        "record_keys": { "type": "array", "items": { "type": "string" } },
+        "drift": { "$ref": "#/$defs/drift" },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["overall", "notes"],
+      "properties": {
+        "overall": { "enum": ["name_only", "partial", "complete"] },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  },
+  "$defs": {
+    "fieldStatus": {
+      "enum": [
+        "resolved",
+        "declared",
+        "verified",
+        "unverified",
+        "conflict",
+        "unavailable",
+        "unsupported"
+      ]
+    },
+    "drift": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["erc8004", "unstoppable"],
+      "properties": {
+        "erc8004": { "type": ["string", "null"] },
+        "unstoppable": { "type": ["string", "null"] }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "endpoint",
+        "version",
+        "source",
+        "status",
+        "record_keys",
+        "a2a_agent_card_url",
+        "a2a_agent_card_derived",
+        "drift",
+        "notes"
+      ],
+      "properties": {
+        "endpoint": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "source": { "enum": ["erc8004.services", "unstoppable.record", "both", "none"] },
+        "status": { "$ref": "#/$defs/fieldStatus" },
+        "record_keys": { "type": "array", "items": { "type": "string" } },
+        "a2a_agent_card_url": { "type": ["string", "null"] },
+        "a2a_agent_card_derived": { "type": "boolean" },
+        "drift": { "$ref": "#/$defs/drift" },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "payment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "record_key",
+        "address",
+        "family",
+        "ticker",
+        "version",
+        "network",
+        "token",
+        "source",
+        "status",
+        "notes"
+      ],
+      "properties": {
+        "record_key": { "type": "string" },
+        "address": { "type": "string" },
+        "family": { "enum": ["crypto", "token"] },
+        "ticker": { "type": ["string", "null"] },
+        "version": { "type": ["string", "null"] },
+        "network": { "type": ["string", "null"] },
+        "token": { "type": ["string", "null"] },
+        "source": { "const": "unstoppable" },
+        "status": { "$ref": "#/$defs/fieldStatus" },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

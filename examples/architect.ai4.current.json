@@ -1,0 +1,161 @@
+{
+  "schema_version": "ai4.agent-profile.v0",
+  "name": "architect.ai4",
+  "simulation": null,
+  "resolution": {
+    "provider": "unstoppable",
+    "naming_service": "UNS",
+    "chain": "eip155:137",
+    "chain_name": "Polygon",
+    "registry": "0xa9a6A3626993D487d2Dbda3173cf58cA1a9D9e9f",
+    "proxy_reader": "0x91EDd8708062bd4233f4Dd0FCE15A7cb4d500091",
+    "token_id": "46427832994181145972974667562215467394271885446632259415522390644153315304605",
+    "namehash": "0x66a538e50d11aeaf95cff1ce057b7aa2255290266f4073576beb08450239249d",
+    "owner": "0xA3Ac252805dbC452c232dFb2b5eEF7F3f274501D",
+    "resolver": "0xa9a6A3626993D487d2Dbda3173cf58cA1a9D9e9f",
+    "owner_status": "resolved",
+    "records": {
+      "ipfs.html.value": "QmWveYZZ2rmFJufYJ2kE7eqyXvTnHuDuLxsENhN7NHjp6S"
+    },
+    "source": "proxy_reader",
+    "rpc_source": "public:https://polygon-bor-rpc.publicnode.com",
+    "status": "resolved",
+    "notes": [
+      "Records are the probed key set returned by ProxyReader getData. Unset keys are omitted. This is not a full on-chain key enumeration."
+    ]
+  },
+  "identity": {
+    "standard": "none",
+    "caip19": null,
+    "agent_registry": null,
+    "agent_id": null,
+    "agent_uri": null,
+    "registry_address": null,
+    "chain": null,
+    "nft_owner": null,
+    "pointer_keys": [],
+    "agent_wallet": {
+      "address": null,
+      "source": "none",
+      "status": "unavailable",
+      "notes": [
+        "No agent wallet was read. Payment records were not copied here."
+      ]
+    },
+    "registration_name": null,
+    "status": "unavailable",
+    "notes": [
+      "No agent.erc8004 pointer on this name. Binding is not applicable."
+    ]
+  },
+  "binding": {
+    "status": "unavailable",
+    "rule": "phase-2a-owner-checksum",
+    "owners_checksum_equal": null,
+    "notes": [
+      "Binding is not applicable without an ERC-8004 pointer.",
+      "Phase 2A binding rule (phase-2a-owner-checksum): 1. No pointer → identity unavailable; binding unavailable (not applicable). 2. Pointer present but the registration cannot be fetched, is malformed, or registrations[] does not bind that registry and agentId → conflict. 3. Pointer plus a valid registrations[] binding, but the .ai4 UNS owner is not checksum-equal to Identity ownerOf(agentId) → unverified. 4. Pointer plus a valid registrations[] binding and checksum-equal owners → verified. 5. Domain verification via registration services or a signed attestation is not applied. Checksum-equal owners are necessary for verified and are not sufficient for trust. Both objects existing is not enough."
+    ]
+  },
+  "wallets": {
+    "payment": [],
+    "status": "unavailable",
+    "notes": [
+      "Payment addresses come from Unstoppable crypto.* and token.* records. They are not identity.agent_wallet and they are not spending authority.",
+      "No crypto.* or token.* payment records in the resolved record map."
+    ]
+  },
+  "services": {
+    "catalog_authority": "none",
+    "mcp": {
+      "endpoint": null,
+      "version": null,
+      "source": "none",
+      "status": "unavailable",
+      "record_keys": [],
+      "a2a_agent_card_url": null,
+      "a2a_agent_card_derived": false,
+      "drift": null,
+      "notes": [
+        "No endpoint in the ERC-8004 catalog or on the name."
+      ]
+    },
+    "a2a": {
+      "endpoint": null,
+      "version": null,
+      "source": "none",
+      "status": "unavailable",
+      "record_keys": [],
+      "a2a_agent_card_url": null,
+      "a2a_agent_card_derived": false,
+      "drift": null,
+      "notes": [
+        "No endpoint in the ERC-8004 catalog or on the name."
+      ]
+    },
+    "web": {
+      "endpoint": "ipfs://QmWveYZZ2rmFJufYJ2kE7eqyXvTnHuDuLxsENhN7NHjp6S",
+      "version": null,
+      "source": "unstoppable.record",
+      "status": "resolved",
+      "record_keys": [
+        "ipfs.html.value"
+      ],
+      "a2a_agent_card_url": null,
+      "a2a_agent_card_derived": false,
+      "drift": null,
+      "notes": [
+        "Legacy or DWeb website hash from Unstoppable. This is not an ERC-8004 web service and not an https agent endpoint."
+      ]
+    },
+    "other": [],
+    "notes": [
+      "MCP endpoints are only those explicitly published. No /.well-known MCP URI is invented.",
+      "When an ERC-8004 registration is accepted, its services[] catalog is authoritative over Unstoppable mirrors."
+    ]
+  },
+  "trust": {
+    "proof": {
+      "endpoint": null,
+      "version": null,
+      "source": "none",
+      "status": "unavailable",
+      "record_keys": [],
+      "a2a_agent_card_url": null,
+      "a2a_agent_card_derived": false,
+      "drift": null,
+      "notes": [
+        "No endpoint in the ERC-8004 catalog or on the name."
+      ]
+    },
+    "supported_trust": {
+      "values": [],
+      "status": "unavailable",
+      "notes": [
+        "No supportedTrust array in an accepted registration file."
+      ]
+    },
+    "notes": [
+      "Proof is an evidence service. It is not identity and it is not a safety verdict.",
+      "supportedTrust values are declarations only. They are not verified."
+    ]
+  },
+  "authority": {
+    "policy": null,
+    "source": "none",
+    "status": "unavailable",
+    "record_keys": [],
+    "drift": null,
+    "notes": [
+      "Authority is a declared policy endpoint. It is not identity, not safety, and not production authorization.",
+      "No endpoint in the ERC-8004 catalog or on the name."
+    ]
+  },
+  "status": {
+    "overall": "name_only",
+    "notes": [
+      "Identity is not trust. Unstoppable names the agent. ERC-8004 identifies the NFT. MCP and A2A are service discovery. Proof is evidence. Authority is declared policy. A wallet is not authorization to spend.",
+      "The name resolves. No payment records and no ERC-8004 pointer were present. A legacy website hash, if any, does not upgrade this to a linked agent."
+    ]
+  }
+}
