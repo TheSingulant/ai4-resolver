@@ -11,9 +11,10 @@ Mode: read-only adapter. No Unstoppable writes, no signed Polygon transactions, 
 | --- | --- |
 | Repo | https://github.com/TheSingulant/ai4-resolver |
 | Branch | `cursor/phase-2a-adapter-5deb` |
-| PR | Opened from this branch. The pull request body records the URL and head SHA. |
+| PR | https://github.com/TheSingulant/ai4-resolver/pull/1 |
 | Resolver commit | `f5a91b2ea963a37a635e1d3094b21df25d0cd197` |
-| Head SHA | Pull request head. This note is the only change after that resolver commit, so the head is its child. |
+| PR-open commit | `b9c2efcd3c55d882bf24a41825b468d38b05f914` |
+| Head SHA | Branch head of `cursor/phase-2a-adapter-5deb`. The pull request body records it after this PR-link update. |
 
 ## Files
 
