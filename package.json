@@ -1,0 +1,41 @@
+{
+  "name": "ai4-resolver",
+  "version": "0.1.0",
+  "description": "Read-only adapter: .ai4 (Unstoppable) → ERC-8004 → AI4 AgentProfile. Does not write records, sign transactions, or register agents.",
+  "type": "module",
+  "bin": {
+    "ai4-resolve": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/src/resolve.js"
+  },
+  "files": [
+    "dist",
+    "src/schema.json",
+    "README.md",
+    "PHASE2A.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "prepare": "tsc -p tsconfig.build.json",
+    "test": "npm run typecheck && vitest run",
+    "ai4-resolve": "node dist/cli.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TheSingulant/ai4-resolver"
+  },
+  "dependencies": {
+    "ethers": "^6.15.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.9.2",
+    "vitest": "^3.2.4"
+  },
+  "license": "MIT"
+}

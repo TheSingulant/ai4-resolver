@@ -1,0 +1,69 @@
+{
+  "label": "SIMULATED / NOT ON-CHAIN",
+  "comment": "Offline fixture for the full parse path. These ERC-8004 fields are not registered on any chain and these Unstoppable records are not written to architect.ai4.",
+  "name": "architect.ai4",
+  "uns": {
+    "owner": "0x1111111111111111111111111111111111111111",
+    "resolver": "0xa9a6A3626993D487d2Dbda3173cf58cA1a9D9e9f",
+    "records": {
+      "ipfs.html.value": "QmWveYZZ2rmFJufYJ2kE7eqyXvTnHuDuLxsENhN7NHjp6S",
+      "crypto.ETH.address": "0x2222222222222222222222222222222222222222",
+      "crypto.SOL.address": "SimulatedSolanaAddress111111111111111111111",
+      "crypto.USDC.version.ERC20.address": "0x5555555555555555555555555555555555555555",
+      "token.EVM.ETH.address": "0x2222222222222222222222222222222222222222",
+      "agent.erc8004": "eip155:137/erc721:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432/7",
+      "agent.endpoint.mcp": "https://mcp.architect.ai4.example/mcp",
+      "agent.endpoint.a2a": "https://agent.architect.ai4.example/.well-known/agent-card.json",
+      "agent.endpoint.web": "https://architect.ai4.example/",
+      "agent.endpoint.proof": "https://proof.architect.ai4.example/status",
+      "agent.endpoint.authority": "https://authority.architect.ai4.example/policy"
+    }
+  },
+  "erc8004": {
+    "owner": "0x1111111111111111111111111111111111111111",
+    "agent_uri": "https://architect.ai4.example/registration.json",
+    "agent_wallet": "0x3333333333333333333333333333333333333333",
+    "registration": {
+      "type": "https://eips.ethereum.org/EIPS/eip-8004#registration-v1",
+      "name": "architect.ai4 simulated",
+      "description": "SIMULATED fixture for ai4-resolver. Not an on-chain ERC-8004 agent.",
+      "services": [
+        {
+          "name": "MCP",
+          "endpoint": "https://mcp.architect.ai4.example/mcp",
+          "version": "2025-06-18"
+        },
+        {
+          "name": "A2A",
+          "endpoint": "https://agent.architect.ai4.example/.well-known/agent-card.json",
+          "version": "1.0.0"
+        },
+        {
+          "name": "web",
+          "endpoint": "https://architect.ai4.example/",
+          "version": "v1"
+        },
+        {
+          "name": "proof",
+          "endpoint": "https://proof.architect.ai4.example/status"
+        },
+        {
+          "name": "authority",
+          "endpoint": "https://authority.architect.ai4.example/policy"
+        },
+        {
+          "name": "ENS",
+          "endpoint": "architect.ai4"
+        }
+      ],
+      "supportedTrust": ["reputation"],
+      "registrations": [
+        {
+          "agentId": 7,
+          "agentRegistry": "eip155:137:0x8004A169FB4a3325136EB29fA0ceB6D2e539a432"
+        }
+      ],
+      "active": true
+    }
+  }
+}
