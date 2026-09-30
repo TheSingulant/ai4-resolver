@@ -5,6 +5,7 @@
 
 import { getAddress } from "ethers";
 import { parseAgentPointer, readIdentityOnChain, resolveIdentityFromReads } from "./erc8004.js";
+import { inspectProofDeclaration, verifyProofDeclaration } from "./manifest.js";
 import { normalizeProfile } from "./normalize.js";
 import type { AgentPointer, AgentProfile, ChainIdentityRead, SimulatedFixture, UnsResolution } from "./types.js";
 import { checksumOrNull, normalizeAi4Name, readUns, unsNamehash, ZERO_ADDRESS } from "./uns.js";
@@ -17,6 +18,19 @@ export class ResolveError extends Error {
     this.name = "ResolveError";
     this.code = code;
   }
+}
+
+function applyProofManifestResult(profile: AgentProfile, result: Awaited<ReturnType<typeof verifyProofDeclaration>>): AgentProfile {
+  profile.trust.proof_manifest = {
+    status: result.status,
+    uri: result.uri,
+    declared_sha256: result.declared_sha256,
+    computed_sha256: result.computed_sha256,
+    schema_version: result.manifest?.schema_version ?? null,
+    subject_name: result.manifest?.subject.name ?? null,
+    notes: result.notes,
+  };
+  return profile;
 }
 
 export interface ResolveOptions {
@@ -191,7 +205,8 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
     }
     const chain = parsed.ok ? chainFromFixture(options.fixture) : null;
     const identity = resolveIdentityFromReads(uns.owner, parsed, chain);
-    return normalizeProfile({ uns, identity, simulation: true });
+    const profile = normalizeProfile({ uns, identity, simulation: true });
+    return applyProofManifestResult(profile, inspectProofDeclaration(normalized, uns.records));
   }
 
   const uns = options.unsReader
@@ -218,8 +233,12 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
         })
     : null;
   const identity = resolveIdentityFromReads(uns.owner, parsed, chain);
-  return normalizeProfile({ uns, identity, simulation: false });
+  const profile = normalizeProfile({ uns, identity, simulation: false });
+  const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.fetchImpl ?? fetch);
+  return applyProofManifestResult(profile, proofManifest);
 }
 
 export { parseAgentPointer, PHASE_2A_BINDING_RULE } from "./erc8004.js";
 export { normalizeAi4Name, PROBE_KEYS, PROXY_READER, UNS_REGISTRY } from "./uns.js";
+
+export { AI4_PROOF_RECORD, AI4_PROOF_SHA256_RECORD, inspectProofDeclaration, verifyProofDeclaration } from "./manifest.js";
