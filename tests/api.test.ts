@@ -55,6 +55,7 @@ function profile(): AgentProfile {
       proof_manifest: {
         status: "verified",
         uri: "https://example.com/manifest.json",
+        final_url: "https://example.com/manifest.json",
         declared_sha256: "a".repeat(64),
         computed_sha256: "a".repeat(64),
         schema_version: "ai4.proof-manifest.v1",
@@ -79,6 +80,7 @@ function profile(): AgentProfile {
 describe("verificationView", () => {
   it("exposes an explicit domain-oriented verification summary", () => {
     const out = verificationView(profile());
+    expect(out.ok).toBe(true);
     expect(out.name).toBe("architect.ai4");
     expect(out.domain_binding).toMatchObject({
       status: "verified",
