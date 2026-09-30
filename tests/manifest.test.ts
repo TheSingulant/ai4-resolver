@@ -130,7 +130,7 @@ describe("verifyProofDeclaration", () => {
   it("detects a subject mismatch", async () => {
     const body = bodyFor("other.ai4");
     const digest = createHash("sha256").update(body).digest("hex");
-    const fetchImpl = async () => new Response(body, { status: 200 });
+    const fetchImpl = async () => new Response(body, { status: 200, headers: { "content-type": "application/json" } });
     const result = await verifyProofDeclaration("architect.ai4", {
       "ai4.proof": "https://example.com/manifest.json",
       "ai4.proof.sha256": digest
