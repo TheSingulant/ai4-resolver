@@ -137,6 +137,13 @@ export interface AgentProfile {
       computed_sha256: string | null;
       schema_version: "ai4.proof-manifest.v1" | null;
       subject_name: string | null;
+      domain_binding: {
+        rule: "ai4-proof-domain-v0.1";
+        name: string;
+        namehash: string | null;
+        owner: string | null;
+        record_keys: ["ai4.proof", "ai4.proof.sha256"];
+      };
       notes: string[];
     };
     supported_trust: {
