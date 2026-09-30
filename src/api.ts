@@ -90,7 +90,8 @@ export function createVerificationServer(options: ResolveOptions = {}) {
     }
     const name = decodeURIComponent(match[1] ?? "");
     try {
-      json(res, 200, await verifyName(name, options));
+      const result = await verifyName(name, options);
+      json(res, result.ok ? 200 : 422, result);
     } catch (error) {
       json(res, 400, { error: "verification_failed" });
     }
