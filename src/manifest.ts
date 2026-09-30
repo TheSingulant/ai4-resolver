@@ -62,26 +62,36 @@ export function parseProofManifest(input: unknown): Ai4ProofManifestV1 | null {
   return input as unknown as Ai4ProofManifestV1;
 }
 
-export async function verifyProofDeclaration(
+export function inspectProofDeclaration(
   name: string,
   records: Record<string, string>,
-  fetchImpl: typeof fetch = fetch,
-): Promise<ProofDeclarationResult> {
-  const normalized = normalizeAi4Name(name);
+): ProofDeclarationResult {
+  normalizeAi4Name(name);
   const rawUri = records[AI4_PROOF_RECORD]?.trim() ?? "";
   const rawDigest = records[AI4_PROOF_SHA256_RECORD]?.trim() ?? "";
-
   if (!rawUri && !rawDigest) {
     return { status: "unavailable", uri: null, declared_sha256: null, computed_sha256: null, manifest: null, notes: ["No AI⁴ proof declaration records are present."] };
   }
   if (!rawUri || !rawDigest) {
     return { status: "conflict", uri: rawUri || null, declared_sha256: rawDigest || null, computed_sha256: null, manifest: null, notes: ["ai4.proof and ai4.proof.sha256 must be declared together."] };
   }
-
   const uri = parseHttpsUri(rawUri);
   if (!uri || !SHA256_RE.test(rawDigest)) {
     return { status: "conflict", uri: uri ?? rawUri, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["Proof declaration has an invalid HTTPS URI or SHA-256 digest."] };
   }
+  return { status: "declared", uri, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["AI⁴ proof manifest URI and digest are syntactically valid but have not been fetched."] };
+}
+
+export async function verifyProofDeclaration(
+  name: string,
+  records: Record<string, string>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<ProofDeclarationResult> {
+  const normalized = normalizeAi4Name(name);
+  const declaration = inspectProofDeclaration(normalized, records);
+  if (declaration.status !== "declared" || !declaration.uri || !declaration.declared_sha256) return declaration;
+  const uri = declaration.uri;
+  const rawDigest = declaration.declared_sha256;
 
   let response: Response;
   try {
