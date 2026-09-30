@@ -3,6 +3,7 @@ import { resolveAgent, type ResolveOptions } from "./resolve.js";
 import type { AgentProfile } from "./types.js";
 
 export interface VerificationResponse {
+  ok: boolean;
   name: string;
   domain_binding: {
     status: "verified" | "declared" | "conflict" | "unavailable" | "unsupported";
@@ -14,6 +15,7 @@ export interface VerificationResponse {
   proof_manifest: {
     status: AgentProfile["trust"]["proof_manifest"]["status"];
     uri: string | null;
+    final_url: string | null;
     declared_sha256: string | null;
     computed_sha256: string | null;
     schema_version: "ai4.proof-manifest.v1" | null;
@@ -29,6 +31,7 @@ export function verificationView(profile: AgentProfile): VerificationResponse {
   let domainStatus: VerificationResponse["domain_binding"]["status"] = manifest.status;
   if (manifest.status === "verified" && manifest.subject_name === profile.name) domainStatus = "verified";
   return {
+    ok: manifest.status === "verified",
     name: profile.name,
     domain_binding: {
       status: domainStatus,
@@ -40,6 +43,7 @@ export function verificationView(profile: AgentProfile): VerificationResponse {
     proof_manifest: {
       status: manifest.status,
       uri: manifest.uri,
+      final_url: manifest.final_url,
       declared_sha256: manifest.declared_sha256,
       computed_sha256: manifest.computed_sha256,
       schema_version: manifest.schema_version,
@@ -88,8 +92,7 @@ export function createVerificationServer(options: ResolveOptions = {}) {
     try {
       json(res, 200, await verifyName(name, options));
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      json(res, 400, { error: "verification_failed", message });
+      json(res, 400, { error: "verification_failed" });
     }
   });
 }
