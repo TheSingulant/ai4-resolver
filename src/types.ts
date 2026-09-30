@@ -130,6 +130,15 @@ export interface AgentProfile {
   };
   trust: {
     proof: ServiceSlot;
+    proof_manifest: {
+      status: "unavailable" | "declared" | "verified" | "conflict" | "unsupported";
+      uri: string | null;
+      declared_sha256: string | null;
+      computed_sha256: string | null;
+      schema_version: "ai4.proof-manifest.v1" | null;
+      subject_name: string | null;
+      notes: string[];
+    };
     supported_trust: {
       values: string[];
       status: "declared" | "unavailable" | "conflict";
