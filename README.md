@@ -143,6 +143,14 @@ record_keys ai4.proof + ai4.proof.sha256
 
 The manifest must also declare the same `.ai4` subject name. A digest match without the subject-name match is a `conflict`, not a verified proof binding.
 
+### Verification transport boundary
+
+The verifier accepts only HTTPS manifest URLs, rejects userinfo, validates resolved addresses against private and special-use ranges, revalidates redirects, limits redirects, requires a JSON media type, and caps manifest responses at 256 KiB.
+
+The SHA-256 digest is computed over the bytes exposed to the verifier after normal HTTP content decoding. It is not a hash of TLS framing or compressed on-wire bytes.
+
+The built-in server binds to `127.0.0.1` by default. DNS checks reduce SSRF risk, but hostname validation and connection establishment are still separate operations when the default fetch implementation is used. Operators exposing the service beyond localhost should treat DNS rebinding as residual risk until connection pinning is implemented.
+
 ## Status words
 
 `resolved`, `declared`, `verified`, `unverified`, `conflict`, `unavailable`, `unsupported`.
