@@ -663,6 +663,13 @@ export function normalizeProfile(input: {
         computed_sha256: null,
         schema_version: null,
         subject_name: null,
+        domain_binding: {
+          rule: "ai4-proof-domain-v0.1",
+          name: uns.name,
+          namehash: uns.namehash,
+          owner: uns.owner,
+          record_keys: ["ai4.proof", "ai4.proof.sha256"],
+        },
         notes: ["No AI⁴ proof manifest verification has been applied yet."],
       },
       supported_trust: {
