@@ -129,6 +129,20 @@ This is deliberately separate from `agent.endpoint.proof`. The endpoint advertis
 
 A verified manifest means the bytes and subject binding match the declaration. It does not mean the underlying claim is true, safe, authorized, or trustworthy. See `docs/AI4_RECORD_SPEC_V0_1.md` and `schemas/ai4-proof-manifest-v1.schema.json`.
 
+### How the proof stays domain-bound
+
+The resolver does not treat an AI⁴ proof as generic metadata. It carries an explicit domain anchor:
+
+```text
+rule        ai4-proof-domain-v0.1
+name        architect.ai4
+namehash    <EIP-137 namehash>
+owner       <resolved UNS owner>
+record_keys ai4.proof + ai4.proof.sha256
+```
+
+The manifest must also declare the same `.ai4` subject name. A digest match without the subject-name match is a `conflict`, not a verified proof binding.
+
 ## Status words
 
 `resolved`, `declared`, `verified`, `unverified`, `conflict`, `unavailable`, `unsupported`.
