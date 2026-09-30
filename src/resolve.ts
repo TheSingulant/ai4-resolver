@@ -32,6 +32,10 @@ function applyProofManifestResult(profile: AgentProfile, result: Awaited<ReturnT
     domain_binding: profile.trust.proof_manifest.domain_binding,
     notes: result.notes,
   };
+  if ((result.status === "conflict" || result.status === "unsupported") && profile.status.overall === "complete") {
+    profile.status.overall = "partial";
+    profile.status.notes.push("Proof manifest conflict prevents complete status.");
+  }
   return profile;
 }
 
