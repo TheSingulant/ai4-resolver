@@ -172,9 +172,23 @@
     "trust": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["proof", "supported_trust", "notes"],
+      "required": ["proof", "proof_manifest", "supported_trust", "notes"],
       "properties": {
         "proof": { "$ref": "#/$defs/service" },
+        "proof_manifest": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "uri", "declared_sha256", "computed_sha256", "schema_version", "subject_name", "notes"],
+          "properties": {
+            "status": { "enum": ["unavailable", "declared", "verified", "conflict", "unsupported"] },
+            "uri": { "type": ["string", "null"] },
+            "declared_sha256": { "type": ["string", "null"] },
+            "computed_sha256": { "type": ["string", "null"] },
+            "schema_version": { "enum": ["ai4.proof-manifest.v1", null] },
+            "subject_name": { "type": ["string", "null"] },
+            "notes": { "type": "array", "items": { "type": "string" } }
+          }
+        },
         "supported_trust": {
           "type": "object",
           "additionalProperties": false,
