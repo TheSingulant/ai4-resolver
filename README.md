@@ -114,6 +114,21 @@ MCP: only an explicit endpoint is shown. No MCP well-known URI is invented.
 
 `agent.endpoint.proof` and `agent.endpoint.authority` (and the bracket aliases, and registration services of those names) are optional. Proof is evidence. Authority is declared policy. `supportedTrust` is a declaration, not a safety verdict. None of these are wired to production authorization.
 
+## AI⁴ proof manifest records
+
+AI⁴ v0.1 adds a separate integrity-bound proof manifest convention:
+
+```text
+ai4.proof        = https://.../manifest.json
+ai4.proof.sha256 = <64 lowercase hex characters>
+```
+
+Both records must be present together. The resolver probes both keys on Polygon. For live resolution it fetches the manifest, hashes the raw response bytes with SHA-256, validates the v1 manifest shape, and requires the manifest subject to bind back to the same `.ai4` name. Fixture mode never performs the network fetch; it reports a syntactically valid pair as `declared`.
+
+This is deliberately separate from `agent.endpoint.proof`. The endpoint advertises a proof service. `ai4.proof` binds a name to one specific machine-readable proof manifest and its exact bytes.
+
+A verified manifest means the bytes and subject binding match the declaration. It does not mean the underlying claim is true, safe, authorized, or trustworthy. See `docs/AI4_RECORD_SPEC_V0_1.md` and `schemas/ai4-proof-manifest-v1.schema.json`.
+
 ## Status words
 
 `resolved`, `declared`, `verified`, `unverified`, `conflict`, `unavailable`, `unsupported`.
