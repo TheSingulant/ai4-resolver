@@ -659,6 +659,7 @@ export function normalizeProfile(input: {
       proof_manifest: {
         status: "unavailable",
         uri: null,
+        final_url: null,
         declared_sha256: null,
         computed_sha256: null,
         schema_version: null,
