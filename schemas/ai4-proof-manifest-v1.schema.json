@@ -25,7 +25,7 @@
       "required": ["type", "name"],
       "properties": {
         "type": { "const": "uns-name" },
-        "name": { "type": "string" },
+        "name": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.ai4$" },
         "owner": {
           "type": ["string", "null"],
           "pattern": "^0x[0-9a-fA-F]{40}$"
@@ -37,7 +37,7 @@
       "additionalProperties": false,
       "required": ["uri", "sha256"],
       "properties": {
-        "uri": { "type": "string", "format": "uri" },
+        "uri": { "type": "string", "format": "uri", "pattern": "^https://" },
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "media_type": { "type": ["string", "null"] }
       }
@@ -47,7 +47,7 @@
       "additionalProperties": false,
       "required": ["uri"],
       "properties": {
-        "uri": { "type": "string", "format": "uri" },
+        "uri": { "type": "string", "format": "uri", "pattern": "^https://" },
         "sha256": {
           "type": ["string", "null"],
           "pattern": "^[0-9a-f]{64}$"
