@@ -20,7 +20,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "prepare": "tsc -p tsconfig.build.json",
     "test": "npm run typecheck && vitest run",
-    "ai4-resolve": "node dist/cli.js"
+    "ai4-resolve": "node dist/cli.js",
+    "serve": "node dist/server.js"
   },
   "engines": {
     "node": ">=22"
