@@ -31,8 +31,7 @@
     "url": "https://github.com/TheSingulant/ai4-resolver"
   },
   "dependencies": {
-    "ethers": "^6.15.0",
-    "ipaddr.js": "^2.2.0"
+    "ethers": "^6.15.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
