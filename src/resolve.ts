@@ -24,6 +24,7 @@ function applyProofManifestResult(profile: AgentProfile, result: Awaited<ReturnT
   profile.trust.proof_manifest = {
     status: result.status,
     uri: result.uri,
+    final_url: result.final_url,
     declared_sha256: result.declared_sha256,
     computed_sha256: result.computed_sha256,
     schema_version: result.manifest?.schema_version ?? null,
