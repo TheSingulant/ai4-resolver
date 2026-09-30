@@ -178,7 +178,7 @@
         "proof_manifest": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["status", "uri", "declared_sha256", "computed_sha256", "schema_version", "subject_name", "notes"],
+          "required": ["status", "uri", "declared_sha256", "computed_sha256", "schema_version", "subject_name", "domain_binding", "notes"],
           "properties": {
             "status": { "enum": ["unavailable", "declared", "verified", "conflict", "unsupported"] },
             "uri": { "type": ["string", "null"] },
@@ -186,6 +186,20 @@
             "computed_sha256": { "type": ["string", "null"] },
             "schema_version": { "enum": ["ai4.proof-manifest.v1", null] },
             "subject_name": { "type": ["string", "null"] },
+            "domain_binding": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["rule", "name", "namehash", "owner", "record_keys"],
+              "properties": {
+                "rule": { "const": "ai4-proof-domain-v0.1" },
+                "name": { "type": "string" },
+                "namehash": { "type": ["string", "null"] },
+                "owner": { "type": ["string", "null"] },
+                "record_keys": {
+                  "const": ["ai4.proof", "ai4.proof.sha256"]
+                }
+              }
+            },
             "notes": { "type": "array", "items": { "type": "string" } }
           }
         },
