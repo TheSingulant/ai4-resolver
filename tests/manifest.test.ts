@@ -55,9 +55,30 @@ describe("verifyProofDeclaration", () => {
     const result = await verifyProofDeclaration("architect.ai4", {
       "ai4.proof": "https://example.com/manifest.json",
       "ai4.proof.sha256": digest
-    }, fetchImpl as typeof fetch);
+    }, fetchImpl as typeof fetch, { allowTestFetch: true });
     expect(result.status).toBe("verified");
     expect(result.computed_sha256).toBe(digest);
+  });
+
+  it("detects an issuer mismatch", async () => {
+    const body = JSON.stringify({
+      schema_version: "ai4.proof-manifest.v1",
+      subject: { name: "architect.ai4" },
+      issued_at: "2026-09-30T18:00:00Z",
+      issuer: { type: "uns-name", name: "other.ai4", owner: null },
+      artifact: {
+        uri: "https://www.thesingulant.ai/proof/example.json",
+        sha256: "a".repeat(64),
+        media_type: "application/json"
+      }
+    });
+    const digest = createHash("sha256").update(body).digest("hex");
+    const fetchImpl = async () => new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+    const result = await verifyProofDeclaration("architect.ai4", {
+      "ai4.proof": "https://example.com/manifest.json",
+      "ai4.proof.sha256": digest
+    }, fetchImpl as typeof fetch, { allowTestFetch: true });
+    expect(result.status).toBe("conflict");
   });
 
   it("detects a subject mismatch", async () => {
@@ -67,7 +88,7 @@ describe("verifyProofDeclaration", () => {
     const result = await verifyProofDeclaration("architect.ai4", {
       "ai4.proof": "https://example.com/manifest.json",
       "ai4.proof.sha256": digest
-    }, fetchImpl as typeof fetch);
+    }, fetchImpl as typeof fetch, { allowTestFetch: true });
     expect(result.status).toBe("conflict");
   });
 });
