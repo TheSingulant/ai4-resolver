@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { verifyProofDeclaration } from "../src/manifest.js";
+import { inspectProofDeclaration, verifyProofDeclaration } from "../src/manifest.js";
 
 function bodyFor(name = "architect.ai4") {
   return JSON.stringify({
@@ -15,6 +15,25 @@ function bodyFor(name = "architect.ai4") {
     }
   });
 }
+
+describe("inspectProofDeclaration", () => {
+  it("accepts a complete declaration without fetching it", () => {
+    const result = inspectProofDeclaration("architect.ai4", {
+      "ai4.proof": "https://example.com/manifest.json",
+      "ai4.proof.sha256": "b".repeat(64)
+    });
+    expect(result.status).toBe("declared");
+    expect(result.uri).toBe("https://example.com/manifest.json");
+  });
+
+  it("rejects non-https proof pointers", () => {
+    const result = inspectProofDeclaration("architect.ai4", {
+      "ai4.proof": "http://example.com/manifest.json",
+      "ai4.proof.sha256": "b".repeat(64)
+    });
+    expect(result.status).toBe("conflict");
+  });
+});
 
 describe("verifyProofDeclaration", () => {
   it("returns unavailable when no declaration exists", async () => {
