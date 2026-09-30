@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { lookup } from "node:dns/promises";
 import { getAddress } from "ethers";
 import { safeFetchJsonBytes } from "./safe-fetch.js";
 import { normalizeAi4Name } from "./uns.js";
@@ -34,6 +35,7 @@ export interface ProofDeclarationResult {
 }
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
+const RFC3339_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
   const allow = new Set(allowed);
@@ -59,7 +61,7 @@ export function parseProofManifest(input: unknown): Ai4ProofManifestV1 | null {
   if (input.schema_version !== "ai4.proof-manifest.v1") return null;
   if (!isObject(input.subject) || !hasOnlyKeys(input.subject, ["name"]) || typeof input.subject.name !== "string") return null;
   try { normalizeAi4Name(input.subject.name); } catch { return null; }
-  if (typeof input.issued_at !== "string" || Number.isNaN(Date.parse(input.issued_at))) return null;
+  if (typeof input.issued_at !== "string" || !RFC3339_RE.test(input.issued_at) || Number.isNaN(Date.parse(input.issued_at))) return null;
 
   if (!isObject(input.issuer) || !hasOnlyKeys(input.issuer, ["type", "name", "owner"])) return null;
   if (input.issuer.type !== "uns-name" || typeof input.issuer.name !== "string") return null;
@@ -115,7 +117,7 @@ export async function verifyProofDeclaration(
   name: string,
   records: Record<string, string>,
   fetchImpl: typeof fetch = fetch,
-  context: { owner?: string | null; allowTestFetch?: boolean } = {},
+  context: { owner?: string | null; dnsLookup?: typeof lookup } = {},
 ): Promise<ProofDeclarationResult> {
   const normalized = normalizeAi4Name(name);
   const declaration = inspectProofDeclaration(normalized, records);
@@ -127,16 +129,10 @@ export async function verifyProofDeclaration(
   let bytes: Uint8Array;
   let finalUrl: string;
   try {
-    if (context.allowTestFetch) {
-      response = await fetchImpl(uri, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
-      bytes = new Uint8Array(await response.arrayBuffer());
-      finalUrl = response.url || uri;
-    } else {
-      const safe = await safeFetchJsonBytes(uri, fetchImpl);
-      response = safe.response;
-      bytes = safe.bytes;
-      finalUrl = safe.finalUrl;
-    }
+    const safe = await safeFetchJsonBytes(uri, fetchImpl, { dnsLookup: context.dnsLookup });
+    response = safe.response;
+    bytes = safe.bytes;
+    finalUrl = safe.finalUrl;
   } catch {
     return { status: "unavailable", uri, final_url: null, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["Manifest fetch failed or was rejected by transport policy."] };
   }
@@ -145,7 +141,7 @@ export async function verifyProofDeclaration(
   }
   const computed = createHash("sha256").update(bytes).digest("hex");
   if (computed !== rawDigest) {
-    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest: null, notes: ["Manifest bytes do not match ai4.proof.sha256."] };
+    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["Manifest bytes do not match ai4.proof.sha256."] };
   }
 
   let parsed: unknown;
@@ -188,15 +184,24 @@ export async function verifyProofDeclaration(
   if (issuerName !== normalized) {
     return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: [`Manifest issuer ${issuerName} does not match resolved name ${normalized}.`] };
   }
-  if (manifest.issuer.owner && context.owner) {
-    try {
-      if (getAddress(manifest.issuer.owner) !== getAddress(context.owner)) {
-        return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest issuer owner does not match the resolved UNS owner."] };
-      }
-    } catch {
-      return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest or resolved owner address is invalid."] };
+  if (!manifest.issuer.owner || !context.owner) {
+    return {
+      status: "declared",
+      uri,
+      final_url: finalUrl,
+      declared_sha256: rawDigest,
+      computed_sha256: computed,
+      manifest,
+      notes: ["Manifest integrity, subject, and issuer-name binding verified, but owner binding is absent. Domain binding is not fully verified."]
+    };
+  }
+  try {
+    if (getAddress(manifest.issuer.owner) !== getAddress(context.owner)) {
+      return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest issuer owner does not match the resolved UNS owner."] };
     }
+  } catch {
+    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest or resolved owner address is invalid."] };
   }
 
-  return { status: "verified", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest integrity, subject, and issuer binding verified. This is not a trust or truth judgment."] };
+  return { status: "verified", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest integrity, subject, issuer name, and UNS owner binding verified. This is not a trust or truth judgment."] };
 }
