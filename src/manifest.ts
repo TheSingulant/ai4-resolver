@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { getAddress } from "ethers";
+import { safeFetchJsonBytes } from "./safe-fetch.js";
 import { normalizeAi4Name } from "./uns.js";
 
 export const AI4_PROOF_RECORD = "ai4.proof";
@@ -24,6 +26,7 @@ export interface Ai4ProofManifestV1 {
 export interface ProofDeclarationResult {
   status: ProofDeclarationStatus;
   uri: string | null;
+  final_url: string | null;
   declared_sha256: string | null;
   computed_sha256: string | null;
   manifest: Ai4ProofManifestV1 | null;
@@ -31,6 +34,11 @@ export interface ProofDeclarationResult {
 }
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
+
+function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
+  const allow = new Set(allowed);
+  return Object.keys(value).every((key) => allow.has(key));
+}
 
 function parseHttpsUri(value: string): string | null {
   try {
@@ -47,16 +55,37 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseProofManifest(input: unknown): Ai4ProofManifestV1 | null {
-  if (!isObject(input) || input.schema_version !== "ai4.proof-manifest.v1") return null;
-  if (!isObject(input.subject) || typeof input.subject.name !== "string") return null;
+  if (!isObject(input) || !hasOnlyKeys(input, ["schema_version", "subject", "issued_at", "issuer", "artifact", "proof", "metadata"])) return null;
+  if (input.schema_version !== "ai4.proof-manifest.v1") return null;
+  if (!isObject(input.subject) || !hasOnlyKeys(input.subject, ["name"]) || typeof input.subject.name !== "string") return null;
+  try { normalizeAi4Name(input.subject.name); } catch { return null; }
   if (typeof input.issued_at !== "string" || Number.isNaN(Date.parse(input.issued_at))) return null;
-  if (!isObject(input.issuer) || input.issuer.type !== "uns-name" || typeof input.issuer.name !== "string") return null;
-  if (!isObject(input.artifact) || typeof input.artifact.uri !== "string" || typeof input.artifact.sha256 !== "string") return null;
+
+  if (!isObject(input.issuer) || !hasOnlyKeys(input.issuer, ["type", "name", "owner"])) return null;
+  if (input.issuer.type !== "uns-name" || typeof input.issuer.name !== "string") return null;
+  try { normalizeAi4Name(input.issuer.name); } catch { return null; }
+  if (input.issuer.owner !== undefined && input.issuer.owner !== null) {
+    if (typeof input.issuer.owner !== "string") return null;
+    try { getAddress(input.issuer.owner); } catch { return null; }
+  }
+
+  if (!isObject(input.artifact) || !hasOnlyKeys(input.artifact, ["uri", "sha256", "media_type"])) return null;
+  if (typeof input.artifact.uri !== "string" || typeof input.artifact.sha256 !== "string") return null;
   if (!parseHttpsUri(input.artifact.uri) || !SHA256_RE.test(input.artifact.sha256)) return null;
+  if (input.artifact.media_type !== undefined && input.artifact.media_type !== null && typeof input.artifact.media_type !== "string") return null;
+
   if (input.proof !== undefined && input.proof !== null) {
-    if (!isObject(input.proof) || typeof input.proof.uri !== "string" || !parseHttpsUri(input.proof.uri)) return null;
+    if (!isObject(input.proof) || !hasOnlyKeys(input.proof, ["uri", "sha256"])) return null;
+    if (typeof input.proof.uri !== "string" || !parseHttpsUri(input.proof.uri)) return null;
     if (input.proof.sha256 !== undefined && input.proof.sha256 !== null) {
       if (typeof input.proof.sha256 !== "string" || !SHA256_RE.test(input.proof.sha256)) return null;
+    }
+  }
+
+  if (input.metadata !== undefined) {
+    if (!isObject(input.metadata)) return null;
+    for (const value of Object.values(input.metadata)) {
+      if (value !== null && !["string", "number", "boolean"].includes(typeof value)) return null;
     }
   }
   return input as unknown as Ai4ProofManifestV1;
@@ -70,22 +99,23 @@ export function inspectProofDeclaration(
   const rawUri = records[AI4_PROOF_RECORD]?.trim() ?? "";
   const rawDigest = records[AI4_PROOF_SHA256_RECORD]?.trim() ?? "";
   if (!rawUri && !rawDigest) {
-    return { status: "unavailable", uri: null, declared_sha256: null, computed_sha256: null, manifest: null, notes: ["No AI⁴ proof declaration records are present."] };
+    return { status: "unavailable", uri: null, final_url: null, declared_sha256: null, computed_sha256: null, manifest: null, notes: ["No AI⁴ proof declaration records are present."] };
   }
   if (!rawUri || !rawDigest) {
-    return { status: "conflict", uri: rawUri || null, declared_sha256: rawDigest || null, computed_sha256: null, manifest: null, notes: ["ai4.proof and ai4.proof.sha256 must be declared together."] };
+    return { status: "conflict", uri: rawUri || null, final_url: null, declared_sha256: rawDigest || null, computed_sha256: null, manifest: null, notes: ["ai4.proof and ai4.proof.sha256 must be declared together."] };
   }
   const uri = parseHttpsUri(rawUri);
   if (!uri || !SHA256_RE.test(rawDigest)) {
-    return { status: "conflict", uri: uri ?? rawUri, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["Proof declaration has an invalid HTTPS URI or SHA-256 digest."] };
+    return { status: "conflict", uri: uri ?? rawUri, final_url: null, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["Proof declaration has an invalid HTTPS URI or SHA-256 digest."] };
   }
-  return { status: "declared", uri, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["AI⁴ proof manifest URI and digest are syntactically valid but have not been fetched."] };
+  return { status: "declared", uri, final_url: null, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["AI⁴ proof manifest URI and digest are syntactically valid but have not been fetched."] };
 }
 
 export async function verifyProofDeclaration(
   name: string,
   records: Record<string, string>,
   fetchImpl: typeof fetch = fetch,
+  context: { owner?: string | null; allowTestFetch?: boolean } = {},
 ): Promise<ProofDeclarationResult> {
   const normalized = normalizeAi4Name(name);
   const declaration = inspectProofDeclaration(normalized, records);
@@ -94,27 +124,35 @@ export async function verifyProofDeclaration(
   const rawDigest = declaration.declared_sha256;
 
   let response: Response;
+  let bytes: Uint8Array;
+  let finalUrl: string;
   try {
-    response = await fetchImpl(uri, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return { status: "unavailable", uri, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: [`Manifest fetch failed: ${detail}`] };
+    if (context.allowTestFetch) {
+      response = await fetchImpl(uri, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(12_000) });
+      bytes = new Uint8Array(await response.arrayBuffer());
+      finalUrl = response.url || uri;
+    } else {
+      const safe = await safeFetchJsonBytes(uri, fetchImpl);
+      response = safe.response;
+      bytes = safe.bytes;
+      finalUrl = safe.finalUrl;
+    }
+  } catch {
+    return { status: "unavailable", uri, final_url: null, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: ["Manifest fetch failed or was rejected by transport policy."] };
   }
   if (!response.ok) {
-    return { status: "unavailable", uri, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: [`Manifest fetch returned HTTP ${response.status}.`] };
+    return { status: "unavailable", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: null, manifest: null, notes: [`Manifest fetch returned HTTP ${response.status}.`] };
   }
-
-  const bytes = new Uint8Array(await response.arrayBuffer());
   const computed = createHash("sha256").update(bytes).digest("hex");
   if (computed !== rawDigest) {
-    return { status: "conflict", uri, declared_sha256: rawDigest, computed_sha256: computed, manifest: null, notes: ["Manifest bytes do not match ai4.proof.sha256."] };
+    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest: null, notes: ["Manifest bytes do not match ai4.proof.sha256."] };
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    return { status: "conflict", uri, declared_sha256: rawDigest, computed_sha256: computed, manifest: null, notes: ["Manifest bytes match the digest but are not valid JSON."] };
+    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest: null, notes: ["Manifest bytes match the digest but are not valid JSON."] };
   }
 
   const manifest = parseProofManifest(parsed);
@@ -123,6 +161,7 @@ export async function verifyProofDeclaration(
     return {
       status: version && version !== "ai4.proof-manifest.v1" ? "unsupported" : "conflict",
       uri,
+      final_url: finalUrl,
       declared_sha256: rawDigest,
       computed_sha256: computed,
       manifest: null,
@@ -134,11 +173,30 @@ export async function verifyProofDeclaration(
   try {
     subject = normalizeAi4Name(manifest.subject.name);
   } catch {
-    return { status: "conflict", uri, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest subject is not a valid second-level .ai4 name."] };
+    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest subject is not a valid second-level .ai4 name."] };
   }
   if (subject !== normalized) {
-    return { status: "conflict", uri, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: [`Manifest subject ${subject} does not match resolved name ${normalized}.`] };
+    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: [`Manifest subject ${subject} does not match resolved name ${normalized}.`] };
   }
 
-  return { status: "verified", uri, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest integrity and subject binding verified. This is not a trust or truth judgment."] };
+  let issuerName: string;
+  try {
+    issuerName = normalizeAi4Name(manifest.issuer.name);
+  } catch {
+    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest issuer name is not a valid second-level .ai4 name."] };
+  }
+  if (issuerName !== normalized) {
+    return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: [`Manifest issuer ${issuerName} does not match resolved name ${normalized}.`] };
+  }
+  if (manifest.issuer.owner && context.owner) {
+    try {
+      if (getAddress(manifest.issuer.owner) !== getAddress(context.owner)) {
+        return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest issuer owner does not match the resolved UNS owner."] };
+      }
+    } catch {
+      return { status: "conflict", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest or resolved owner address is invalid."] };
+    }
+  }
+
+  return { status: "verified", uri, final_url: finalUrl, declared_sha256: rawDigest, computed_sha256: computed, manifest, notes: ["Manifest integrity, subject, and issuer binding verified. This is not a trust or truth judgment."] };
 }
