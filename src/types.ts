@@ -133,6 +133,7 @@ export interface AgentProfile {
     proof_manifest: {
       status: "unavailable" | "declared" | "verified" | "conflict" | "unsupported";
       uri: string | null;
+      final_url: string | null;
       declared_sha256: string | null;
       computed_sha256: string | null;
       schema_version: "ai4.proof-manifest.v1" | null;
