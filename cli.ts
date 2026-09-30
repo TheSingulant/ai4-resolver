@@ -88,6 +88,9 @@ export function formatHuman(profile: AgentProfile): string {
     "",
     "TRUST",
     ...serviceLines("proof", profile.trust.proof),
+    line("proof manifest", profile.trust.proof_manifest.status),
+    line("proof manifest uri", profile.trust.proof_manifest.uri ?? "unavailable"),
+    line("proof manifest subject", profile.trust.proof_manifest.subject_name ?? "unavailable"),
     line("supportedTrust", profile.trust.supported_trust.status),
   );
   if (profile.trust.supported_trust.values.length === 0) {
