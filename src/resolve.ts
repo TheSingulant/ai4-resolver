@@ -28,6 +28,7 @@ function applyProofManifestResult(profile: AgentProfile, result: Awaited<ReturnT
     computed_sha256: result.computed_sha256,
     schema_version: result.manifest?.schema_version ?? null,
     subject_name: result.manifest?.subject.name ?? null,
+    domain_binding: profile.trust.proof_manifest.domain_binding,
     notes: result.notes,
   };
   return profile;
