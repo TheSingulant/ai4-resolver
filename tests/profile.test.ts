@@ -37,6 +37,12 @@ describe("namehash and recorded .ai4 resolution", () => {
     expect(profile.services.mcp.endpoint).toBeNull();
     expect(profile.services.a2a.endpoint).toBeNull();
     expect(profile.trust.proof.endpoint).toBeNull();
+    expect(profile.trust.proof_manifest.domain_binding).toMatchObject({
+      rule: "ai4-proof-domain-v0.1",
+      name: "architect.ai4",
+      namehash: NAMEHASH,
+    });
+
     expect(profile.authority.policy).toBeNull();
     expect(profile.trust.supported_trust.values).toEqual([]);
     expect(JSON.stringify(profile)).not.toContain("example.com");
