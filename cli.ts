@@ -91,6 +91,9 @@ export function formatHuman(profile: AgentProfile): string {
     line("proof manifest", profile.trust.proof_manifest.status),
     line("proof manifest uri", profile.trust.proof_manifest.uri ?? "unavailable"),
     line("proof manifest subject", profile.trust.proof_manifest.subject_name ?? "unavailable"),
+    line("domain binding rule", profile.trust.proof_manifest.domain_binding.rule),
+    line("domain name", profile.trust.proof_manifest.domain_binding.name),
+    line("domain namehash", profile.trust.proof_manifest.domain_binding.namehash ?? "unavailable"),
     line("supportedTrust", profile.trust.supported_trust.status),
   );
   if (profile.trust.supported_trust.values.length === 0) {
