@@ -235,7 +235,7 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
     : null;
   const identity = resolveIdentityFromReads(uns.owner, parsed, chain);
   const profile = normalizeProfile({ uns, identity, simulation: false });
-  const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.fetchImpl ?? fetch);
+  const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.fetchImpl ?? fetch, { owner: uns.owner });
   return applyProofManifestResult(profile, proofManifest);
 }
 
