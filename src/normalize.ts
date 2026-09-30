@@ -656,6 +656,15 @@ export function normalizeProfile(input: {
     },
     trust: {
       proof,
+      proof_manifest: {
+        status: "unavailable",
+        uri: null,
+        declared_sha256: null,
+        computed_sha256: null,
+        schema_version: null,
+        subject_name: null,
+        notes: ["No AI⁴ proof manifest verification has been applied yet."],
+      },
       supported_trust: {
         values: identity.supportedTrust ? [...identity.supportedTrust] : [],
         status: supportedStatus,
