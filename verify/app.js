@@ -1,0 +1,535 @@
+/**
+ * Public AI⁴ Verify surface.
+ * Presents live read-only lookups and simulated fixtures.
+ * Does not verify manifest bytes and does not write records.
+ */
+
+export const FINAL_STATUSES = ["verified", "declared", "unavailable", "unsupported", "conflict"];
+
+export const VERIFICATION_BOUNDARY =
+  "Verification confirms record declaration, manifest byte integrity, schema, subject binding, issuer-name binding, and owner binding. It does not establish truth, reputation, authorization, safety, endorsement, or endpoint quality.";
+
+export const DOMAIN_ACTIVATION_PENDING = "DOMAIN ACTIVATION PENDING";
+
+const AI4_NAME = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.ai4$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const INPUT_ERROR = "Input error. Enter one second-level .ai4 name.";
+
+export function classifyName(input) {
+  const name = String(input ?? "").trim().toLowerCase();
+  if (!AI4_NAME.test(name)) return { ok: false, message: INPUT_ERROR };
+  return { ok: true, name };
+}
+
+function httpsUri(value) {
+  if (typeof value !== "string" || value.length === 0) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+}
+
+function text(value) {
+  if (value === null || value === undefined || value === "") return "unavailable";
+  return String(value);
+}
+
+function esc(value) {
+  return text(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+function copyable(value) {
+  if (value === "unavailable" || value === "not checked" || value === "none") return false;
+  return value.startsWith("0x") || SHA256.test(value) || value.startsWith("https://") || value.length > 20;
+}
+
+function row(label, value) {
+  const shown = text(value);
+  const copy = copyable(shown)
+    ? `<button type="button" class="copy" data-copy="${esc(shown)}">Copy</button>`
+    : "";
+  return `<div class="row"><dt>${esc(label)}</dt><dd><code>${esc(shown)}</code>${copy}</dd></div>`;
+}
+
+function notesList(notes) {
+  if (!notes || notes.length === 0) return "";
+  return `<ul class="notes">${notes.map((note) => `<li>${esc(note)}</li>`).join("")}</ul>`;
+}
+
+function statusCard(view) {
+  const activation =
+    view.uiCopy === DOMAIN_ACTIVATION_PENDING
+      ? `<p class="activation">${DOMAIN_ACTIVATION_PENDING}</p><p class="status-note">UI copy only. This is not a protocol status. Protocol status remains unavailable. No ai4.proof records are present. Missing proof is not verified.</p>`
+      : "";
+  return `<article class="status-card">
+    <h2>Status</h2>
+    <p class="status-value status-${esc(view.finalStatus)}">Final status: ${esc(view.finalStatus)}</p>
+    ${activation}
+    ${notesList(view.notes)}
+  </article>`;
+}
+
+function evidence(view) {
+  const identity = view.identity;
+  const proof = view.proofRecords;
+  const manifest = view.manifest;
+  const binding = view.binding;
+  return `${statusCard(view)}
+    <section>
+      <h2>Identity</h2>
+      <dl>
+        ${row("Normalized name", identity.normalizedName)}
+        ${row("Chain", identity.chain)}
+        ${row("Registry", identity.registry)}
+        ${row("Token ID", identity.tokenId)}
+        ${row("Namehash", identity.namehash)}
+        ${row("Current owner", identity.owner)}
+        ${row("Resolver", identity.resolver)}
+      </dl>
+    </section>
+    <section>
+      <h2>Proof Records</h2>
+      <dl>
+        ${row("ai4.proof", proof["ai4.proof"])}
+        ${row("ai4.proof.sha256", proof["ai4.proof.sha256"])}
+      </dl>
+    </section>
+    <section>
+      <h2>Manifest</h2>
+      <dl>
+        ${row("Fetch status", manifest.fetchStatus)}
+        ${row("Declared SHA-256", manifest.declaredSha256)}
+        ${row("Computed SHA-256", manifest.computedSha256)}
+        ${row("Schema version", manifest.schemaVersion)}
+        ${row("Subject name", manifest.subjectName)}
+        ${row("Final URL", manifest.finalUrl)}
+      </dl>
+    </section>
+    <section>
+      <h2>Binding</h2>
+      <dl>
+        ${row("Subject match", binding.subjectMatch)}
+        ${row("Issuer name match", binding.issuerNameMatch)}
+        ${row("Issuer owner match", binding.issuerOwnerMatch)}
+        ${row("Domain binding status", binding.domainBindingStatus)}
+      </dl>
+    </section>
+    <section class="identity-binding">
+      <h2>Identity Binding</h2>
+      <p class="binding-status">ERC-8004 binding status: ${esc(view.identityBinding)}</p>
+      <p>${esc(view.identityBindingNote)}</p>
+    </section>
+    <section class="boundary">
+      <h2>Verification Boundary</h2>
+      <p>${esc(view.boundary)}</p>
+    </section>`;
+}
+
+function emptyIdentity() {
+  return {
+    normalizedName: "unavailable",
+    chain: "unavailable",
+    registry: "unavailable",
+    tokenId: "unavailable",
+    namehash: "unavailable",
+    owner: "unavailable",
+    resolver: "unavailable",
+  };
+}
+
+function deriveRecordStatus(lookup) {
+  if (!lookup.found || lookup.proofRead !== "ok") return "unavailable";
+  const proof = lookup.proofRecords?.["ai4.proof"] ?? null;
+  const digest = lookup.proofRecords?.["ai4.proof.sha256"] ?? null;
+  if (!proof && !digest) return "unavailable";
+  if (!proof || !digest || !httpsUri(proof) || !SHA256.test(digest)) return "conflict";
+  return "declared";
+}
+
+export function presentLive(lookup) {
+  if (!lookup || lookup.context === "fixture" || lookup.label === "SIMULATED / NOT ON-CHAIN") {
+    throw new Error("Simulated fixture cannot be presented as a live result.");
+  }
+  if (lookup.context !== "live") throw new Error("Live lookup is required.");
+  const finalStatus = deriveRecordStatus(lookup);
+  if (finalStatus === "verified") {
+    throw new Error("Live record presence cannot be verified on this surface.");
+  }
+  const proof = lookup.proofRecords ?? {};
+  const absent =
+    lookup.found === true &&
+    lookup.proofRead === "ok" &&
+    !proof["ai4.proof"] &&
+    !proof["ai4.proof.sha256"];
+  const uiCopy = absent && lookup.name === "architect.ai4" ? DOMAIN_ACTIVATION_PENDING : null;
+  const identity = lookup.identity
+    ? {
+        normalizedName: text(lookup.identity.normalizedName),
+        chain: text(lookup.identity.chain),
+        registry: text(lookup.identity.registry),
+        tokenId: text(lookup.identity.tokenId),
+        namehash: text(lookup.identity.namehash),
+        owner: text(lookup.identity.owner),
+        resolver: text(lookup.identity.resolver),
+      }
+    : emptyIdentity();
+  const digest = proof["ai4.proof.sha256"] ?? null;
+  return {
+    context: "live",
+    finalStatus,
+    status: finalStatus,
+    uiCopy,
+    panelLabel: null,
+    simulationLabel: null,
+    name: text(lookup.name),
+    verifierConnected: false,
+    identity,
+    proofRecords: {
+      "ai4.proof": text(proof["ai4.proof"]),
+      "ai4.proof.sha256": text(digest),
+    },
+    manifest: {
+      fetchStatus: lookup.proofRead === "failed" ? "transport failed" : "not fetched",
+      declaredSha256: text(digest),
+      computedSha256: "unavailable",
+      schemaVersion: "unavailable",
+      subjectName: "unavailable",
+      finalUrl: "unavailable",
+    },
+    binding: {
+      subjectMatch: "not checked",
+      issuerNameMatch: "not checked",
+      issuerOwnerMatch: "not checked",
+      domainBindingStatus: finalStatus,
+    },
+    identityBinding: text(lookup.identityBinding),
+    identityBindingNote: "ERC-8004 binding is separate from proof binding.",
+    boundary: VERIFICATION_BOUNDARY,
+    productionUrl: null,
+    productionSha256: null,
+    productionNote: null,
+    notes: Array.isArray(lookup.notes) ? lookup.notes.map((note) => String(note)) : [],
+  };
+}
+
+function mappedIdentity(fixture) {
+  const identity = fixture.identity ?? {};
+  return {
+    normalizedName: text(identity.normalized_name ?? identity.normalizedName),
+    chain: text(identity.chain),
+    registry: text(identity.registry),
+    tokenId: text(identity.token_id ?? identity.tokenId),
+    namehash: text(identity.namehash),
+    owner: text(identity.current_owner ?? identity.owner),
+    resolver: text(identity.resolver),
+  };
+}
+
+export function presentFixture(fixture) {
+  if (!fixture || fixture.context !== "fixture" || fixture.label !== "SIMULATED / NOT ON-CHAIN") {
+    throw new Error("Fixture must be labeled SIMULATED / NOT ON-CHAIN.");
+  }
+  if (!FINAL_STATUSES.includes(fixture.status)) {
+    throw new Error("Fixture status is not a known final status.");
+  }
+  const proof = fixture.proof_records ?? {};
+  const manifest = fixture.manifest ?? {};
+  const binding = fixture.binding ?? {};
+  const identityBinding = fixture.identity_binding ?? {};
+  const domainStatus = text(binding.domain_binding_status ?? binding.domainBindingStatus);
+  if (!FINAL_STATUSES.includes(domainStatus)) {
+    throw new Error("Fixture domain binding status is not a known final status.");
+  }
+  return {
+    context: "fixture",
+    finalStatus: fixture.status,
+    status: fixture.status,
+    uiCopy: null,
+    panelLabel: fixture.panel ? String(fixture.panel) : null,
+    simulationLabel: "SIMULATED / NOT ON-CHAIN",
+    name: text(fixture.name),
+    verifierConnected: false,
+    identity: mappedIdentity(fixture),
+    proofRecords: {
+      "ai4.proof": text(proof["ai4.proof"]),
+      "ai4.proof.sha256": text(proof["ai4.proof.sha256"]),
+    },
+    manifest: {
+      fetchStatus: text(manifest.fetch_status ?? manifest.fetchStatus),
+      declaredSha256: text(manifest.declared_sha256 ?? manifest.declaredSha256),
+      computedSha256: text(manifest.computed_sha256 ?? manifest.computedSha256),
+      schemaVersion: text(manifest.schema_version ?? manifest.schemaVersion),
+      subjectName: text(manifest.subject_name ?? manifest.subjectName),
+      finalUrl: text(manifest.final_url ?? manifest.finalUrl),
+    },
+    binding: {
+      subjectMatch: text(binding.subject_match ?? binding.subjectMatch),
+      issuerNameMatch: text(binding.issuer_name_match ?? binding.issuerNameMatch),
+      issuerOwnerMatch: text(binding.issuer_owner_match ?? binding.issuerOwnerMatch),
+      domainBindingStatus: domainStatus,
+    },
+    identityBinding: text(identityBinding.status),
+    identityBindingNote: text(
+      identityBinding.note ?? "ERC-8004 binding is separate from proof binding.",
+    ),
+    boundary: VERIFICATION_BOUNDARY,
+    productionUrl: fixture.production_manifest_url ? String(fixture.production_manifest_url) : null,
+    productionSha256: fixture.production_manifest_sha256 ? String(fixture.production_manifest_sha256) : null,
+    productionNote: fixture.production_note ? String(fixture.production_note) : null,
+    notes: Array.isArray(fixture.notes) ? fixture.notes.map((note) => String(note)) : [],
+  };
+}
+
+function protocolStatus(body) {
+  const nested = body.proof_manifest && body.proof_manifest.status;
+  if (typeof nested === "string" && FINAL_STATUSES.includes(nested)) return nested;
+  return null;
+}
+
+function viewFromProtocol(body, status) {
+  const manifest = body.proof_manifest ?? {};
+  const domain = body.domain_binding ?? {};
+  const name = text(body.name);
+  const subject = text(manifest.subject_name);
+  const subjectMatch =
+    subject !== "unavailable" && name !== "unavailable" ? (subject === name ? "match" : "mismatch") : "not checked";
+  const domainStatus = FINAL_STATUSES.includes(domain.status) ? domain.status : status;
+  return {
+    context: "live",
+    finalStatus: status,
+    status,
+    uiCopy: null,
+    panelLabel: null,
+    simulationLabel: null,
+    name,
+    verifierConnected: true,
+    identity: {
+      normalizedName: name,
+      chain: "unavailable",
+      registry: "unavailable",
+      tokenId: "unavailable",
+      namehash: text(domain.namehash),
+      owner: text(domain.owner),
+      resolver: "unavailable",
+    },
+    proofRecords: {
+      "ai4.proof": text(manifest.uri),
+      "ai4.proof.sha256": text(manifest.declared_sha256),
+    },
+    manifest: {
+      fetchStatus: manifest.final_url ? "fetched" : "not fetched",
+      declaredSha256: text(manifest.declared_sha256),
+      computedSha256: text(manifest.computed_sha256),
+      schemaVersion: text(manifest.schema_version),
+      subjectName: subject,
+      finalUrl: text(manifest.final_url),
+    },
+    binding: {
+      subjectMatch,
+      issuerNameMatch: "not checked",
+      issuerOwnerMatch: "not checked",
+      domainBindingStatus: domainStatus,
+    },
+    identityBinding: text(body.identity_binding),
+    identityBindingNote: "ERC-8004 binding is separate from proof binding.",
+    boundary: VERIFICATION_BOUNDARY,
+    productionUrl: null,
+    productionSha256: null,
+    productionNote: null,
+    notes: Array.isArray(body.notes) ? body.notes.map((note) => String(note)) : [],
+  };
+}
+
+export function interpretHttp(httpStatus, body) {
+  if (body && (body.context === "fixture" || body.label === "SIMULATED / NOT ON-CHAIN")) {
+    return { kind: "rejected", message: "Simulated fixture ignored on the live path." };
+  }
+  if (body && body.error === "invalid_input") {
+    return { kind: "input_error", message: text(body.message) === "unavailable" ? INPUT_ERROR : String(body.message) };
+  }
+  if (httpStatus === 400 && body && body.error) {
+    return { kind: "input_error", message: body.message ? String(body.message) : INPUT_ERROR };
+  }
+  const fromProtocol = body && body.proof_manifest ? protocolStatus(body) : null;
+  if (fromProtocol) return { kind: "live", view: viewFromProtocol(body, fromProtocol) };
+  if (body && body.context === "live" && FINAL_STATUSES.includes(body.status)) {
+    const status = body.status;
+    if (status === "verified" && body.verifierConnected !== true) {
+      return {
+        kind: "live",
+        view: {
+          ...body,
+          finalStatus: "unavailable",
+          status: "unavailable",
+          uiCopy: null,
+          verifierConnected: false,
+          notes: [
+            ...(Array.isArray(body.notes) ? body.notes : []),
+            "Refusing to mark the live result verified without a connected verifier.",
+          ],
+        },
+      };
+    }
+    return { kind: "live", view: { ...body, finalStatus: status, status } };
+  }
+  if (httpStatus === 404 || (body && body.error === "not_found")) {
+    return { kind: "route_error", message: "Unknown route." };
+  }
+  return {
+    kind: "live",
+    view: presentLive({
+      context: "live",
+      verifierConnected: false,
+      name: "unavailable",
+      found: false,
+      proofRead: "failed",
+      proofRecords: { "ai4.proof": null, "ai4.proof.sha256": null },
+      identity: null,
+      identityBinding: "unavailable",
+      notes: ["Live lookup is unavailable. No verifier is connected."],
+    }),
+  };
+}
+
+export function renderLive(view) {
+  if (!view || view.context !== "live") throw new Error("Live render requires a live view.");
+  if (view.simulationLabel || view.panelLabel === "PREPARED MANIFEST") {
+    throw new Error("Simulated panel cannot render in the live result.");
+  }
+  return `<div class="surface live-surface" data-context="live">${evidence(view)}</div>`;
+}
+
+export function renderFixture(view) {
+  if (!view || view.context !== "fixture" || view.simulationLabel !== "SIMULATED / NOT ON-CHAIN") {
+    throw new Error("Fixture render requires a simulated view.");
+  }
+  const banner = view.panelLabel ? `<p class="banner">${esc(view.panelLabel)}</p>` : "";
+  const production = [];
+  if (view.productionUrl) {
+    production.push(`<div class="row"><dt>Production manifest URL</dt><dd><code>${esc(view.productionUrl)}</code><button type="button" class="copy" data-copy="${esc(view.productionUrl)}">Copy</button></dd></div>`);
+  }
+  if (view.productionSha256) {
+    production.push(`<div class="row"><dt>Published manifest SHA-256</dt><dd><code>${esc(view.productionSha256)}</code><button type="button" class="copy" data-copy="${esc(view.productionSha256)}">Copy</button></dd></div>`);
+  }
+  const productionBlock =
+    production.length > 0
+      ? `<section class="production"><h2>Production reference</h2><dl>${production.join("")}</dl>${view.productionNote ? `<p>${esc(view.productionNote)}</p>` : ""}</section>`
+      : "";
+  return `<div class="surface sim-surface" data-context="fixture">
+    ${banner}
+    <p class="banner">SIMULATED / NOT ON-CHAIN</p>
+    <p class="sim-note">This panel is separate from the live result. A verified status here does not verify the live name.</p>
+    ${productionBlock}
+    ${evidence(view)}
+  </div>`;
+}
+
+export function paint(liveEl, fixtureEl, liveView, fixtureView) {
+  liveEl.innerHTML = renderLive(liveView);
+  fixtureEl.innerHTML = renderFixture(fixtureView);
+}
+
+function wireCopy(root) {
+  root.addEventListener("click", async (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const button = target.closest("button[data-copy]");
+    if (!(button instanceof HTMLButtonElement)) return;
+    const value = button.getAttribute("data-copy") ?? "";
+    try {
+      await navigator.clipboard.writeText(value);
+      button.textContent = "Copied";
+    } catch {
+      button.textContent = "Copy failed";
+    }
+    window.setTimeout(() => {
+      button.textContent = "Copy";
+    }, 1600);
+  });
+}
+
+async function loadPrepared(target) {
+  try {
+    const response = await fetch(new URL("./fixtures/architect.prepared.json", import.meta.url));
+    if (!response.ok) throw new Error("missing fixture");
+    const fixture = await response.json();
+    target.innerHTML = renderFixture(presentFixture(fixture));
+  } catch {
+    target.innerHTML =
+      '<div class="surface sim-surface" data-context="fixture"><p class="banner">PREPARED MANIFEST</p><p class="banner">SIMULATED / NOT ON-CHAIN</p><p>Local simulated example. The production URL was not in this repo. The prepared fixture did not load, so this panel is not verified.</p></div>';
+  }
+}
+
+function start() {
+  const form = document.querySelector("#verify-form");
+  const input = document.querySelector("#ai4-name");
+  const errorEl = document.querySelector("#input-error");
+  const live = document.querySelector("#live-result");
+  const prepared = document.querySelector("#prepared-result");
+  if (!(form instanceof HTMLFormElement) || !(input instanceof HTMLInputElement) || !errorEl || !live || !prepared) {
+    return;
+  }
+  wireCopy(document);
+  void loadPrepared(prepared);
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const classified = classifyName(input.value);
+    if (!classified.ok) {
+      errorEl.textContent = classified.message;
+      return;
+    }
+    errorEl.textContent = "";
+    live.innerHTML = '<p class="pending">Reading live records.</p>';
+    try {
+      const response = await fetch(`/api/verify/${encodeURIComponent(classified.name)}`);
+      const body = await response.json().catch(() => null);
+      const outcome = interpretHttp(response.status, body);
+      if (outcome.kind === "input_error") {
+        errorEl.textContent = outcome.message;
+        live.innerHTML = '<p class="pending">No live result. Fix the name and try again.</p>';
+        return;
+      }
+      if (outcome.kind === "route_error" || outcome.kind === "rejected") {
+        live.innerHTML = renderLive(
+          presentLive({
+            context: "live",
+            name: classified.name,
+            found: false,
+            proofRead: "failed",
+            proofRecords: { "ai4.proof": null, "ai4.proof.sha256": null },
+            identity: null,
+            identityBinding: "unavailable",
+            notes: [outcome.message],
+          }),
+        );
+        return;
+      }
+      live.innerHTML = renderLive(outcome.view);
+    } catch {
+      live.innerHTML = renderLive(
+        presentLive({
+          context: "live",
+          name: classified.name,
+          found: false,
+          proofRead: "failed",
+          proofRecords: { "ai4.proof": null, "ai4.proof.sha256": null },
+          identity: null,
+          identityBinding: "unavailable",
+          notes: ["Live lookup is unavailable. No verifier is connected."],
+        }),
+      );
+    }
+  });
+}
+
+if (typeof document !== "undefined") {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+}
