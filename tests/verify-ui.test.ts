@@ -72,8 +72,10 @@ describe("AI4 Verify surface", () => {
 
     const html = renderLive(view);
     expect(html).toContain("DOMAIN ACTIVATION PENDING");
-    expect(html).toContain("Final status: unavailable");
-    expect(html).not.toContain("Final status: verified");
+    expect(html).toContain('data-headline="DOMAIN ACTIVATION PENDING"');
+    expect(html).toContain("Protocol status: unavailable");
+    expect(html).not.toContain('data-headline="VERIFIED"');
+    expect(html).not.toContain("Protocol status: verified");
     expect(html).not.toContain("SIMULATED / NOT ON-CHAIN");
     expect(html).not.toContain(PRODUCTION_URL);
     expect(html).not.toContain(PRODUCTION_SHA);
@@ -109,14 +111,16 @@ describe("AI4 Verify surface", () => {
     const fixtureEl = { innerHTML: "" };
     paint(liveEl, fixtureEl, live, simulated);
     expect(liveEl.innerHTML).toContain('data-context="live"');
-    expect(liveEl.innerHTML).toContain("Final status: unavailable");
-    expect(liveEl.innerHTML).not.toContain("Final status: verified");
+    expect(liveEl.innerHTML).toContain('data-headline="DOMAIN ACTIVATION PENDING"');
+    expect(liveEl.innerHTML).toContain("Protocol status: unavailable");
+    expect(liveEl.innerHTML).not.toContain('data-headline="VERIFIED"');
     expect(liveEl.innerHTML).not.toContain("SIMULATED / NOT ON-CHAIN");
     expect(liveEl.innerHTML).not.toContain(PRODUCTION_URL);
     expect(fixtureEl.innerHTML).toContain('data-context="fixture"');
     expect(fixtureEl.innerHTML).toContain("PREPARED MANIFEST");
     expect(fixtureEl.innerHTML).toContain("SIMULATED / NOT ON-CHAIN");
-    expect(fixtureEl.innerHTML).toContain("Final status: verified");
+    expect(fixtureEl.innerHTML).toContain('data-headline="VERIFIED"');
+    expect(fixtureEl.innerHTML).toContain("Protocol status: verified");
     expect(fixtureEl.innerHTML).toContain(PRODUCTION_URL);
     expect(fixtureEl.innerHTML).toContain(PRODUCTION_SHA);
     expect(fixtureEl.innerHTML).toContain("production URL was not in this repo");
@@ -143,7 +147,8 @@ describe("AI4 Verify surface", () => {
     const view = presentFixture(loadFixture("subject-mismatch.json"));
     expect(view.finalStatus).toBe("conflict");
     expect(view.binding.subjectMatch).toBe("mismatch");
-    expect(renderFixture(view)).toContain("Final status: conflict");
+    expect(renderFixture(view)).toContain('data-headline="CONFLICT"');
+    expect(renderFixture(view)).toContain("Protocol status: conflict");
     expect(renderFixture(view)).toContain("SIMULATED / NOT ON-CHAIN");
   });
 
@@ -151,22 +156,25 @@ describe("AI4 Verify surface", () => {
     const view = presentFixture(loadFixture("owner-mismatch.json"));
     expect(view.finalStatus).toBe("conflict");
     expect(view.binding.issuerOwnerMatch).toBe("mismatch");
-    expect(renderFixture(view)).toContain("Final status: conflict");
+    expect(renderFixture(view)).toContain('data-headline="CONFLICT"');
+    expect(renderFixture(view)).toContain("Protocol status: conflict");
   });
 
   it("unsupported schema fixture renders unsupported", () => {
     const view = presentFixture(loadFixture("unsupported-schema.json"));
     expect(view.finalStatus).toBe("unsupported");
     expect(view.manifest.schemaVersion).toBe("ai4.proof-manifest.v9");
-    expect(renderFixture(view)).toContain("Final status: unsupported");
+    expect(renderFixture(view)).toContain('data-headline="UNSUPPORTED"');
+    expect(renderFixture(view)).toContain("Protocol status: unsupported");
   });
 
   it("unavailable transport fixture renders unavailable", () => {
     const view = presentFixture(loadFixture("unavailable-transport.json"));
     expect(view.finalStatus).toBe("unavailable");
     expect(view.manifest.fetchStatus).toBe("transport failed");
-    expect(renderFixture(view)).toContain("Final status: unavailable");
-    expect(renderFixture(view)).not.toContain("Final status: verified");
+    expect(renderFixture(view)).toContain('data-headline="UNAVAILABLE"');
+    expect(renderFixture(view)).toContain("Protocol status: unavailable");
+    expect(renderFixture(view)).not.toContain('data-headline="VERIFIED"');
   });
 
   it("reads JSON status when HTTP status disagrees", () => {
@@ -211,5 +219,7 @@ describe("AI4 Verify surface", () => {
     expect(page).toContain("AI⁴ Verify");
     expect(page).toContain("Verify the integrity and ownership binding of a .ai4 name.");
     expect(page).toContain("It does not establish truth, reputation, authorization, safety, endorsement, or endpoint quality.");
+    expect(page).toContain("AI⁴ Proof evaluates evidence and claims.");
+    expect(page).toContain("AI⁴ Resolver is resolution plumbing.");
   });
 });
