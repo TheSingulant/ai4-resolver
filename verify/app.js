@@ -63,15 +63,30 @@ function notesList(notes) {
   return `<ul class="notes">${notes.map((note) => `<li>${esc(note)}</li>`).join("")}</ul>`;
 }
 
+const HEADLINES = {
+  verified: "VERIFIED",
+  declared: "DECLARED",
+  unavailable: "UNAVAILABLE",
+  unsupported: "UNSUPPORTED",
+  conflict: "CONFLICT",
+};
+
+function headlineText(view) {
+  if (view.uiCopy === DOMAIN_ACTIVATION_PENDING) return DOMAIN_ACTIVATION_PENDING;
+  return HEADLINES[view.finalStatus] || String(view.finalStatus);
+}
+
 function statusCard(view) {
-  const activation =
+  const headline = headlineText(view);
+  const activationNote =
     view.uiCopy === DOMAIN_ACTIVATION_PENDING
-      ? `<p class="activation">${DOMAIN_ACTIVATION_PENDING}</p><p class="status-note">UI copy only. This is not a protocol status. Protocol status remains unavailable. No ai4.proof records are present. Missing proof is not verified.</p>`
+      ? `<p class="status-note">UI copy only. This is not a protocol status. No ai4.proof records are present. Missing proof is not a verification.</p>`
       : "";
   return `<article class="status-card">
     <h2>Status</h2>
-    <p class="status-value status-${esc(view.finalStatus)}">Final status: ${esc(view.finalStatus)}</p>
-    ${activation}
+    <p class="headline status-${esc(view.finalStatus)}" data-headline="${esc(headline)}">${esc(headline)}</p>
+    <p class="protocol-status" data-protocol-status="${esc(view.finalStatus)}">Protocol status: ${esc(view.finalStatus)}</p>
+    ${activationNote}
     ${notesList(view.notes)}
   </article>`;
 }
@@ -293,19 +308,33 @@ function protocolStatus(body) {
   return null;
 }
 
+function recordsAbsent(manifest) {
+  const uri = manifest.uri;
+  const digest = manifest.declared_sha256;
+  const empty = (value) => value === null || value === undefined || value === "";
+  return empty(uri) && empty(digest);
+}
+
 function viewFromProtocol(body, status) {
   const manifest = body.proof_manifest ?? {};
   const domain = body.domain_binding ?? {};
   const name = text(body.name);
   const subject = text(manifest.subject_name);
-  const subjectMatch =
-    subject !== "unavailable" && name !== "unavailable" ? (subject === name ? "match" : "mismatch") : "not checked";
   const domainStatus = FINAL_STATUSES.includes(domain.status) ? domain.status : status;
+  const activation =
+    status === "unavailable" && name === "architect.ai4" && recordsAbsent(manifest)
+      ? DOMAIN_ACTIVATION_PENDING
+      : null;
+  const fetchStatus = manifest.final_url
+    ? "fetched"
+    : status === "unavailable" && manifest.uri
+      ? "transport failed"
+      : "not fetched";
   return {
     context: "live",
     finalStatus: status,
     status,
-    uiCopy: null,
+    uiCopy: activation,
     panelLabel: null,
     simulationLabel: null,
     name,
@@ -324,7 +353,7 @@ function viewFromProtocol(body, status) {
       "ai4.proof.sha256": text(manifest.declared_sha256),
     },
     manifest: {
-      fetchStatus: manifest.final_url ? "fetched" : "not fetched",
+      fetchStatus,
       declaredSha256: text(manifest.declared_sha256),
       computedSha256: text(manifest.computed_sha256),
       schemaVersion: text(manifest.schema_version),
@@ -332,9 +361,9 @@ function viewFromProtocol(body, status) {
       finalUrl: text(manifest.final_url),
     },
     binding: {
-      subjectMatch,
-      issuerNameMatch: "not checked",
-      issuerOwnerMatch: "not checked",
+      subjectMatch: "not separately reported",
+      issuerNameMatch: "not separately reported",
+      issuerOwnerMatch: "not separately reported",
       domainBindingStatus: domainStatus,
     },
     identityBinding: text(body.identity_binding),
@@ -344,6 +373,32 @@ function viewFromProtocol(body, status) {
     productionSha256: null,
     productionNote: null,
     notes: Array.isArray(body.notes) ? body.notes.map((note) => String(note)) : [],
+  };
+}
+
+export function presentProtocolFixture(envelope) {
+  if (!envelope || envelope.context !== "fixture" || envelope.label !== "SIMULATED / NOT ON-CHAIN") {
+    throw new Error("Fixture must be labeled SIMULATED / NOT ON-CHAIN.");
+  }
+  const protocol = envelope.protocol;
+  const status = protocolStatus(protocol ?? {});
+  if (!status) throw new Error("Verifier protocol status missing.");
+  const view = viewFromProtocol(protocol, status);
+  return {
+    ...view,
+    context: "fixture",
+    uiCopy: null,
+    panelLabel: envelope.panel ? String(envelope.panel) : "FIXTURE VERIFICATION",
+    simulationLabel: "SIMULATED / NOT ON-CHAIN",
+    verifierConnected: true,
+    productionUrl: envelope.production_manifest_url ? String(envelope.production_manifest_url) : null,
+    productionSha256: envelope.production_manifest_sha256 ? String(envelope.production_manifest_sha256) : null,
+    productionNote: envelope.production_note ? String(envelope.production_note) : null,
+    notes: [
+      "SIMULATED / NOT ON-CHAIN. This result is not live domain verification.",
+      ...(Array.isArray(envelope.notes) ? envelope.notes.map((note) => String(note)) : []),
+      ...view.notes,
+    ],
   };
 }
 
@@ -399,10 +454,18 @@ export function interpretHttp(httpStatus, body) {
 }
 
 export function renderLive(view) {
-  if (!view || view.context !== "live") throw new Error("Live render requires a live view.");
-  if (view.simulationLabel || view.panelLabel === "PREPARED MANIFEST") {
+  if (
+    view &&
+    (view.context === "fixture" ||
+      view.simulationLabel ||
+      view.panelLabel === "PREPARED MANIFEST" ||
+      view.panelLabel === "FIXTURE VERIFICATION" ||
+      view.productionUrl ||
+      view.productionSha256)
+  ) {
     throw new Error("Simulated panel cannot render in the live result.");
   }
+  if (!view || view.context !== "live") throw new Error("Live render requires a live view.");
   return `<div class="surface live-surface" data-context="live">${evidence(view)}</div>`;
 }
 
@@ -425,7 +488,7 @@ export function renderFixture(view) {
   return `<div class="surface sim-surface" data-context="fixture">
     ${banner}
     <p class="banner">SIMULATED / NOT ON-CHAIN</p>
-    <p class="sim-note">This panel is separate from the live result. A verified status here does not verify the live name.</p>
+    <p class="sim-note">This panel is separate from the live result. A verified status here does not verify the live name. Not backed by live UNS records. This is not live domain verification.</p>
     ${productionBlock}
     ${evidence(view)}
   </div>`;
@@ -455,16 +518,24 @@ function wireCopy(root) {
   });
 }
 
+async function loadSimBlock(path) {
+  const response = await fetch(path);
+  const body = await response.json();
+  return renderFixture(presentProtocolFixture(body));
+}
+
 async function loadPrepared(target) {
-  try {
-    const response = await fetch(new URL("./fixtures/architect.prepared.json", import.meta.url));
-    if (!response.ok) throw new Error("missing fixture");
-    const fixture = await response.json();
-    target.innerHTML = renderFixture(presentFixture(fixture));
-  } catch {
-    target.innerHTML =
-      '<div class="surface sim-surface" data-context="fixture"><p class="banner">PREPARED MANIFEST</p><p class="banner">SIMULATED / NOT ON-CHAIN</p><p>Local simulated example. The production URL was not in this repo. The prepared fixture did not load, so this panel is not verified.</p></div>';
-  }
+  const paths = ["/api/sim/verified-fixture", "/api/sim/production-manifest"];
+  const blocks = await Promise.all(
+    paths.map(async (path) => {
+      try {
+        return await loadSimBlock(path);
+      } catch {
+        return '<div class="surface sim-surface" data-context="fixture"><p class="banner">SIMULATED / NOT ON-CHAIN</p><p>This simulation did not run, so it is not verified.</p></div>';
+      }
+    }),
+  );
+  target.innerHTML = blocks.join("");
 }
 
 function start() {

@@ -8,6 +8,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyName, presentLive } from "./app.js";
+import { isSimCase, runInjectedCase } from "./injected-verifier.js";
 import { LookupError, lookupName } from "./lookup.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -51,15 +52,58 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(payload);
 }
 
+function verifierUrl(options: { verifierUrl?: string | null }): string | null {
+  if (options.verifierUrl !== undefined) {
+    const trimmed = options.verifierUrl?.trim() ?? "";
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  const fromEnv = process.env.AI4_VERIFIER_URL?.trim() ?? "";
+  return fromEnv.length > 0 ? fromEnv : null;
+}
+
+async function dispatchSimulation(id: string): Promise<{ status: number; body: unknown }> {
+  let decoded = id;
+  try {
+    decoded = decodeURIComponent(id);
+  } catch {
+    return { status: 404, body: { error: "not_found", message: "Unknown route." } };
+  }
+  if (!isSimCase(decoded)) {
+    return { status: 404, body: { error: "not_found", message: "Unknown route." } };
+  }
+  try {
+    const result = await runInjectedCase(decoded);
+    return {
+      status: result.httpStatus,
+      body: {
+        context: "fixture",
+        label: "SIMULATED / NOT ON-CHAIN",
+        panel: result.panel,
+        name: result.name,
+        verifier_http_status: result.httpStatus,
+        protocol: result.body,
+        production_manifest_url: result.productionUrl,
+        production_manifest_sha256: result.productionSha,
+        production_note: result.productionNote,
+        notes: result.notes,
+      },
+    };
+  } catch {
+    return { status: 422, body: { error: "simulation_failed", message: "Simulation did not run." } };
+  }
+}
+
 export async function dispatch(
   method: string,
   rawUrl: string,
-  options: { rpcUrl?: string | null } = {},
+  options: { rpcUrl?: string | null; verifierUrl?: string | null } = {},
 ): Promise<{ status: number; body: unknown }> {
   const url = new URL(rawUrl, "http://127.0.0.1");
   if (method !== "GET" && method !== "HEAD") {
     return { status: 404, body: { error: "not_found", message: "Unknown route." } };
   }
+  const simMatch = /^\/api\/sim\/([^/]+)$/.exec(url.pathname);
+  if (simMatch) return dispatchSimulation(simMatch[1] ?? "");
   if (url.pathname === "/api/verify" || url.pathname === "/api/verify/") {
     return {
       status: 400,
@@ -86,12 +130,26 @@ export async function dispatch(
     return { status: 400, body: { error: "invalid_input", message: classified.message } };
   }
 
-  const upstream = process.env.AI4_VERIFIER_URL?.trim();
+  const upstream = verifierUrl(options);
   if (upstream) {
     const endpoint = `${upstream.replace(/\/$/, "")}/verify/${encodeURIComponent(classified.name)}`;
-    const response = await fetch(endpoint, { redirect: "manual" });
-    const body = await response.json().catch(() => null);
-    return { status: response.status, body };
+    try {
+      const response = await fetch(endpoint, { redirect: "manual" });
+      const body: unknown = await response.json().catch(() => null);
+      return { status: response.status, body };
+    } catch {
+      const view = presentLive({
+        context: "live",
+        name: classified.name,
+        found: false,
+        proofRead: "failed",
+        proofRecords: { "ai4.proof": null, "ai4.proof.sha256": null },
+        identity: null,
+        identityBinding: "unavailable",
+        notes: ["Verifier is not reachable. No proof status was returned."],
+      });
+      return { status: 422, body: view };
+    }
   }
 
   try {
@@ -118,7 +176,8 @@ export async function dispatch(
   }
 }
 
-export function createVerifyServer() {
+export function createVerifyServer(options: { verifierUrl?: string | null; rpcUrl?: string | null } = {}) {
+  const boundVerifierUrl = options.verifierUrl !== undefined ? options.verifierUrl : process.env.AI4_VERIFIER_URL ?? null;
   return createServer(async (req, res) => {
     const method = req.method ?? "GET";
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -133,7 +192,10 @@ export function createVerifyServer() {
       return;
     }
     if (url.pathname.startsWith("/api/")) {
-      const result = await dispatch(method, req.url ?? "/", {});
+      const result = await dispatch(method, req.url ?? "/", {
+        verifierUrl: boundVerifierUrl,
+        rpcUrl: options.rpcUrl,
+      });
       sendJson(res, result.status, result.body);
       return;
     }

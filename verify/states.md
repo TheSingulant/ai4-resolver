@@ -16,9 +16,20 @@ Eventual public path: `https://www.thesingulant.ai/verify/`
 
 The prepared manifest sits in a separate panel. It is not part of the live result.
 
-## Final status
+## Headlines
 
-The live status card uses only these existing meanings:
+The page reads `proof_manifest.status` from JSON. It does not treat HTTP 200 as verified and it does not treat HTTP 422 as failure by itself.
+
+| Protocol status | Primary headline | Secondary line |
+| --- | --- | --- |
+| `verified` | VERIFIED | Protocol status: verified |
+| `declared` | DECLARED | Protocol status: declared |
+| `conflict` | CONFLICT | Protocol status: conflict |
+| `unsupported` | UNSUPPORTED | Protocol status: unsupported |
+| `unavailable` on an ordinary name | UNAVAILABLE | Protocol status: unavailable |
+| `unavailable` for live `architect.ai4` with both proof records absent | DOMAIN ACTIVATION PENDING | Protocol status: unavailable |
+
+The secondary line stays smaller than the headline.
 
 | Status | Meaning on this surface |
 | --- | --- |
@@ -28,15 +39,13 @@ The live status card uses only these existing meanings:
 | `unsupported` | A connected verifier or a fixture reported an unsupported schema. |
 | `conflict` | The proof records disagree, or a fixture or verifier reported a binding conflict. |
 
-HTTP status is not the proof status. `200` can carry a non-verified JSON status. `422` can carry `declared`, `unavailable`, `unsupported`, or `conflict`. The page reads the JSON status.
-
 ## DOMAIN ACTIVATION PENDING
 
 UI copy only. Not a protocol status.
 
-Shown when a live read of `architect.ai4` succeeds and both `ai4.proof` and `ai4.proof.sha256` are absent. The final status stays `unavailable`. Missing proof is not verified. Identity fields still render when resolution succeeds.
+Shown when a live read of `architect.ai4` succeeds and both `ai4.proof` and `ai4.proof.sha256` are absent. The protocol status stays `unavailable`. Missing proof is not a verification. Owner and namehash still render when the verifier returns them.
 
-Other names with no proof records stay `unavailable` without that phrase.
+Other names with no proof records use the headline UNAVAILABLE.
 
 ## Identity
 
@@ -76,13 +85,15 @@ This section is visually and semantically separate from proof binding. An ERC-80
 
 Verification confirms record declaration, manifest byte integrity, schema, subject binding, issuer-name binding, and owner binding. It does not establish truth, reputation, authorization, safety, endorsement, or endpoint quality.
 
-## Prepared manifest panel
+AI⁴ Proof evaluates evidence and claims. AI⁴ Proof Binding binds a specific proof manifest to a .ai4 identity. AI⁴ Verify checks the technical integrity and ownership binding of that declaration. AI⁴ Resolver is resolution plumbing.
 
-Labeled `PREPARED MANIFEST` and `SIMULATED / NOT ON-CHAIN`.
+## Simulation panel
 
-The production manifest URL and measured SHA-256 appear only in this panel. The production URL was not in this repo. No frozen digest was stored here. The panel hash was measured read-only from the published bytes. It is not an on-chain `ai4.proof.sha256` record.
+Labeled `SIMULATED / NOT ON-CHAIN`. It is not the live result.
 
-A `verified` proof status inside that panel does not change the live result.
+`FIXTURE VERIFICATION` runs an injected fixture through the real verifier. `PREPARED MANIFEST` asks that same verifier to fetch the published manifest. Neither one is a live UNS proof record. A verified status inside this panel does not verify the live name.
+
+The production manifest URL appears only in the prepared block. It is not an on-chain `ai4.proof.sha256` record.
 
 ## Fixture statuses used by tests
 
@@ -103,8 +114,12 @@ A `verified` proof status inside that panel does not change the live result.
 | 400 | Invalid input |
 | 404 | Unknown route |
 
-`AI4_VERIFIER_URL` is optional. When it is unset, this server performs the read-only lookup and does not claim `verified`.
+The connected verifier returns 200 only when `proof_manifest.status` is `verified`, 422 for `declared`, `unavailable`, `unsupported`, or `conflict`, 400 for invalid input, and 404 for an unknown route. The page still follows the JSON status when the HTTP code and the JSON status disagree.
+
+`AI4_VERIFIER_URL` is optional. When it is unset, this server performs the read-only lookup and does not claim `verified`. When it is set, the browser stays on this origin and this server calls `GET /verify/{name.ai4}` on the verifier.
+
+Local simulation routes under `/api/sim/` run fixed injected cases through the verifier. They do not accept a caller-supplied URL.
 
 ## Local server
 
-`verify/server.ts` serves this directory on `127.0.0.1` and exposes `GET /api/verify/{name}`. Start it locally with `npx vite-node verify/serve.ts`. It is a local aid for chain reads. It is not a deployment.
+`verify/server.ts` serves this directory on `127.0.0.1` and exposes `GET /api/verify/{name}`. Start the verifier on `127.0.0.1:8787` and this page on `127.0.0.1:8790`. It is a local aid. It is not a deployment.

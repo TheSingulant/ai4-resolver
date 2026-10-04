@@ -103,8 +103,22 @@ export type HttpOutcome =
   | { kind: "live"; view: VerifyView };
 
 export function classifyName(input: string): ClassifiedName | NameError;
+export interface ProtocolFixture {
+  context?: string;
+  label?: string;
+  panel?: string;
+  name?: string;
+  verifier_http_status?: number;
+  protocol?: unknown;
+  production_manifest_url?: string | null;
+  production_manifest_sha256?: string | null;
+  production_note?: string | null;
+  notes?: string[];
+}
+
 export function presentLive(lookup: LiveLookup): VerifyView;
 export function presentFixture(fixture: DisplayFixture): VerifyView;
+export function presentProtocolFixture(envelope: ProtocolFixture): VerifyView;
 export function interpretHttp(httpStatus: number, body: unknown): HttpOutcome;
 export function renderLive(view: VerifyView): string;
 export function renderFixture(view: VerifyView): string;
