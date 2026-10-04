@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createVerificationServer } from "../src/api.js";
+import { unsNamehash } from "../src/uns.js";
 import {
   interpretHttp,
   presentProtocolFixture,
@@ -33,8 +34,21 @@ interface ProtocolBody {
     schema_version?: string | null;
     subject_name?: string | null;
   };
-  domain_binding?: { status?: string; owner?: string | null };
+  domain_binding?: { status?: string; owner?: string | null; namehash?: string | null };
   identity_binding?: string;
+  identity_display?: {
+    failed?: boolean;
+    normalizedName?: string | null;
+    chain?: string | null;
+    registry?: string | null;
+    tokenId?: string | null;
+    namehash?: string | null;
+    owner?: string | null;
+    resolver?: string | null;
+    ownerDisagreement?: boolean;
+    namehashDisagreement?: boolean;
+    warnings?: string[];
+  };
   notes?: string[];
 }
 
@@ -44,6 +58,7 @@ interface SimBody {
   panel?: string;
   verifier_http_status?: number;
   protocol: ProtocolBody;
+  identity_display?: unknown;
   production_manifest_url?: string | null;
   production_manifest_sha256?: string | null;
   production_note?: string | null;
@@ -91,6 +106,7 @@ describe("verifier integration", () => {
       expect(directBody.proof_manifest?.declared_sha256 ?? null).toBeNull();
       expect(directBody.domain_binding?.owner).toBe(LIVE_OWNER);
       expect(directBody.identity_binding).toBe("unavailable");
+      expect(directBody.identity_display).toBeUndefined();
       expect(JSON.stringify(directBody)).not.toContain(PRODUCTION_MANIFEST_URL);
       expect(JSON.stringify(directBody)).not.toContain(PRODUCTION_MANIFEST_SHA256);
 
@@ -98,6 +114,19 @@ describe("verifier integration", () => {
       const proxiedBody = (await proxied.json()) as ProtocolBody;
       expect(proxied.status).toBe(422);
       expect(proxiedBody.proof_manifest?.status).toBe("unavailable");
+      const hashed = unsNamehash("architect.ai4");
+      const display = proxiedBody.identity_display;
+      expect(display?.failed).toBe(false);
+      expect(display?.normalizedName).toBe("architect.ai4");
+      expect(display?.chain).toBe("eip155:137 (Polygon)");
+      expect(display?.registry).toBe("0xa9a6A3626993D487d2Dbda3173cf58cA1a9D9e9f");
+      expect(display?.tokenId).toBe(hashed.decimal);
+      expect(display?.namehash).toBe(hashed.hex);
+      expect(display?.owner).toBe(LIVE_OWNER);
+      expect(display?.resolver).toMatch(/^0x[0-9a-fA-F]{40}$/);
+      expect(display?.ownerDisagreement).toBe(false);
+      expect(display?.namehashDisagreement).toBe(false);
+      expect(proxiedBody.proof_manifest?.uri ?? null).toBeNull();
       const outcome = interpretHttp(proxied.status, proxiedBody);
       expect(outcome.kind).toBe("live");
       if (outcome.kind !== "live") return;
@@ -105,6 +134,11 @@ describe("verifier integration", () => {
       expect(headline(html)).toBe("DOMAIN ACTIVATION PENDING");
       expect(html).toContain("Protocol status: unavailable");
       expect(html).toContain(LIVE_OWNER);
+      expect(html).toContain("eip155:137 (Polygon)");
+      expect(html).toContain("0xa9a6A3626993D487d2Dbda3173cf58cA1a9D9e9f");
+      expect(html).toContain(hashed.decimal);
+      expect(html).toContain(hashed.hex);
+      expect(html).toContain(display?.resolver ?? "");
       expect(html.toLowerCase()).not.toContain("verified");
       expect(html).not.toContain(PRODUCTION_MANIFEST_URL);
       expect(html).not.toContain(PRODUCTION_MANIFEST_SHA256);
@@ -126,6 +160,7 @@ describe("verifier integration", () => {
       expect(body.verifier_http_status).toBe(200);
       expect(body.context).toBe("fixture");
       expect(body.label).toBe("SIMULATED / NOT ON-CHAIN");
+      expect(body.identity_display).toBeUndefined();
       expect(body.protocol.proof_manifest?.status).toBe("verified");
       expect(body.protocol.ok).toBe(true);
       const view = presentProtocolFixture(body);

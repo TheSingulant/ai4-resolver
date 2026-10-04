@@ -309,6 +309,23 @@ code {
 
 .notes { margin: 0.6rem 0 0; padding-left: 1.1rem; color: var(--meta); }
 
+.fit {
+  width: min(860px, calc(100% - 2rem));
+  margin: 1.2rem auto 0;
+  color: var(--meta);
+  font-size: 0.95rem;
+}
+
+.fit summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.fit p {
+  margin: 0.45rem 0 0;
+  max-width: 68ch;
+}
+
 footer { padding: 1.5rem 0 2.5rem; font-size: 0.95rem; }
 
 @media (max-width: 700px) {
