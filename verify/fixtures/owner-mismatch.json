@@ -1,0 +1,41 @@
+{
+  "context": "fixture",
+  "label": "SIMULATED / NOT ON-CHAIN",
+  "panel": "OWNER MISMATCH FIXTURE",
+  "name": "architect.ai4",
+  "status": "conflict",
+  "identity": {
+    "normalized_name": "architect.ai4",
+    "chain": "eip155:137 (Polygon)",
+    "registry": "unavailable",
+    "token_id": "unavailable",
+    "namehash": "unavailable",
+    "current_owner": "0xA3Ac252805dbC452c232dFb2b5eEF7F3f274501D",
+    "resolver": "unavailable"
+  },
+  "proof_records": {
+    "ai4.proof": "https://example.invalid/owner-mismatch.json",
+    "ai4.proof.sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "manifest": {
+    "fetch_status": "fetched",
+    "declared_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "computed_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "schema_version": "ai4.proof-manifest.v1",
+    "subject_name": "architect.ai4",
+    "final_url": "https://example.invalid/owner-mismatch.json"
+  },
+  "binding": {
+    "subject_match": "match",
+    "issuer_name_match": "match",
+    "issuer_owner_match": "mismatch",
+    "domain_binding_status": "conflict"
+  },
+  "identity_binding": {
+    "status": "unavailable",
+    "note": "ERC-8004 binding is separate from this owner mismatch."
+  },
+  "notes": [
+    "Manifest issuer owner does not match the resolved UNS owner."
+  ]
+}
