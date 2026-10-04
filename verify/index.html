@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI⁴ Verify</title>
+  <meta name="description" content="Verify the integrity and ownership binding of a .ai4 name.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Red+Hat+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#live-result">Skip to live result</a>
+  <header class="mast">
+    <p class="mark">AI⁴</p>
+    <h1>AI⁴ Verify</h1>
+    <p class="subtitle">Verify the integrity and ownership binding of a .ai4 name.</p>
+  </header>
+
+  <section class="boundary boundary-prominent" aria-labelledby="boundary-intro">
+    <h2 id="boundary-intro">Verification Boundary</h2>
+    <p>Verification confirms record declaration, manifest byte integrity, schema, subject binding, issuer-name binding, and owner binding. It does not establish truth, reputation, authorization, safety, endorsement, or endpoint quality.</p>
+  </section>
+
+  <form id="verify-form" class="lookup">
+    <div class="field">
+      <label for="ai4-name">.ai4 name</label>
+      <p id="name-hint" class="hint">One second-level name. Example: architect.ai4.</p>
+      <input id="ai4-name" name="name" type="text" inputmode="text" autocapitalize="off" autocomplete="off" spellcheck="false" aria-describedby="name-hint input-error" placeholder="architect.ai4" required>
+    </div>
+    <button type="submit">Verify</button>
+  </form>
+  <p id="input-error" class="input-error" role="alert"></p>
+
+  <main id="live-result" aria-live="polite">
+    <p class="pending">No live lookup yet. Submit a .ai4 name.</p>
+  </main>
+
+  <aside id="prepared" class="prepared" aria-labelledby="prepared-heading">
+    <h2 id="prepared-heading">Prepared manifest</h2>
+    <div id="prepared-result"></div>
+  </aside>
+
+  <footer>
+    <p>Read only. No wallet. No signatures. No domain writes.</p>
+  </footer>
+  <noscript>
+    <p>JavaScript is required to run a lookup. The verification boundary above still applies.</p>
+  </noscript>
+</body>
+</html>
