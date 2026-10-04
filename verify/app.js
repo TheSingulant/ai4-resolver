@@ -339,15 +339,7 @@ function viewFromProtocol(body, status) {
     simulationLabel: null,
     name,
     verifierConnected: true,
-    identity: {
-      normalizedName: name,
-      chain: "unavailable",
-      registry: "unavailable",
-      tokenId: "unavailable",
-      namehash: text(domain.namehash),
-      owner: text(domain.owner),
-      resolver: "unavailable",
-    },
+    identity: identityFromDisplay(body, name, domain),
     proofRecords: {
       "ai4.proof": text(manifest.uri),
       "ai4.proof.sha256": text(manifest.declared_sha256),
@@ -366,14 +358,57 @@ function viewFromProtocol(body, status) {
       issuerOwnerMatch: "not separately reported",
       domainBindingStatus: domainStatus,
     },
-    identityBinding: text(body.identity_binding),
+    identityBinding: text(identityBindingFromDisplay(body)),
     identityBindingNote: "ERC-8004 binding is separate from proof binding.",
     boundary: VERIFICATION_BOUNDARY,
     productionUrl: null,
     productionSha256: null,
     productionNote: null,
-    notes: Array.isArray(body.notes) ? body.notes.map((note) => String(note)) : [],
+    notes: [
+      ...(Array.isArray(body.notes) ? body.notes.map((note) => String(note)) : []),
+      ...displayWarnings(body),
+    ],
   };
+}
+
+function identityDisplay(body) {
+  const display = body && body.identity_display;
+  if (!display || typeof display !== "object") return null;
+  return display;
+}
+
+function displayWarnings(body) {
+  const display = identityDisplay(body);
+  if (!display || !Array.isArray(display.warnings)) return [];
+  return display.warnings.map((note) => String(note));
+}
+
+function filled(value, fallback) {
+  if (value === null || value === undefined || value === "") return fallback;
+  return String(value);
+}
+
+function identityFromDisplay(body, name, domain) {
+  const display = identityDisplay(body);
+  const usable = display && display.failed !== true ? display : null;
+  return {
+    normalizedName: filled(usable && usable.normalizedName, name),
+    chain: filled(usable && usable.chain, "unavailable"),
+    registry: filled(usable && usable.registry, "unavailable"),
+    tokenId: filled(usable && usable.tokenId, "unavailable"),
+    namehash: usable && usable.namehashDisagreement ? "disagreement" : filled(usable && usable.namehash, text(domain.namehash)),
+    owner: usable && usable.ownerDisagreement ? "disagreement" : filled(usable && usable.owner, text(domain.owner)),
+    resolver: filled(usable && usable.resolver, "unavailable"),
+  };
+}
+
+function identityBindingFromDisplay(body) {
+  if (body && body.identity_binding !== undefined && body.identity_binding !== null && String(body.identity_binding) !== "") {
+    return body.identity_binding;
+  }
+  const display = identityDisplay(body);
+  if (display && display.failed !== true && display.identityBinding) return display.identityBinding;
+  return body && body.identity_binding;
 }
 
 export function presentProtocolFixture(envelope) {

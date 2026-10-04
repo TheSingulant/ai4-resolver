@@ -85,7 +85,9 @@ This section is visually and semantically separate from proof binding. An ERC-80
 
 Verification confirms record declaration, manifest byte integrity, schema, subject binding, issuer-name binding, and owner binding. It does not establish truth, reputation, authorization, safety, endorsement, or endpoint quality.
 
-AI⁴ Proof evaluates evidence and claims. AI⁴ Proof Binding binds a specific proof manifest to a .ai4 identity. AI⁴ Verify checks the technical integrity and ownership binding of that declaration. AI⁴ Resolver is resolution plumbing.
+That sentence is the prominent boundary on the page. A collapsed How it fits control near the footer names Proof, Proof Binding, Verify, and Resolver.
+
+When a verifier is connected, chain, registry, token ID, and resolver come from the read-only identity lookup. Owner and namehash are shown when that lookup agrees with the verifier. A disagreement is a display warning. It does not change the proof status.
 
 ## Simulation panel
 

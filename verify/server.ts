@@ -8,6 +8,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { classifyName, presentLive } from "./app.js";
+import { enrichVerifierBody } from "./enrich.js";
 import { isSimCase, runInjectedCase } from "./injected-verifier.js";
 import { LookupError, lookupName } from "./lookup.js";
 
@@ -50,6 +51,28 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
     "content-length": Buffer.byteLength(payload),
   });
   res.end(payload);
+}
+
+async function withIdentityDisplay(
+  name: string,
+  body: unknown,
+  options: { rpcUrl?: string | null },
+): Promise<unknown> {
+  if (!body || typeof body !== "object" || !("proof_manifest" in body)) return body;
+  let lookup = null;
+  let lookupFailed = false;
+  try {
+    lookup = await lookupName(name, {
+      rpcUrl: options.rpcUrl ?? process.env.POLYGON_RPC_URL ?? null,
+    });
+  } catch {
+    lookupFailed = true;
+  }
+  try {
+    return enrichVerifierBody(body, lookup, lookupFailed);
+  } catch {
+    return body;
+  }
 }
 
 function verifierUrl(options: { verifierUrl?: string | null }): string | null {
@@ -136,7 +159,7 @@ export async function dispatch(
     try {
       const response = await fetch(endpoint, { redirect: "manual" });
       const body: unknown = await response.json().catch(() => null);
-      return { status: response.status, body };
+      return { status: response.status, body: await withIdentityDisplay(classified.name, body, options) };
     } catch {
       const view = presentLive({
         context: "live",

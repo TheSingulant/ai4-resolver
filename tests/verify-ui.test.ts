@@ -219,6 +219,9 @@ describe("AI4 Verify surface", () => {
     expect(page).toContain("AI⁴ Verify");
     expect(page).toContain("Verify the integrity and ownership binding of a .ai4 name.");
     expect(page).toContain("It does not establish truth, reputation, authorization, safety, endorsement, or endpoint quality.");
+    const boundary = page.slice(page.indexOf("boundary-prominent"), page.indexOf("</section>"));
+    expect(boundary).not.toContain("AI⁴ Proof evaluates evidence and claims.");
+    expect(page).toContain("<summary>How it fits</summary>");
     expect(page).toContain("AI⁴ Proof evaluates evidence and claims.");
     expect(page).toContain("AI⁴ Resolver is resolution plumbing.");
   });
