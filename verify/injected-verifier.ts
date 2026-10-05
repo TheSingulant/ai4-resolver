@@ -174,7 +174,7 @@ function proofScenario(input: {
   panel: string;
   owner: string;
   records: Record<string, string>;
-  fetchImpl?: typeof fetch;
+  manifestFetchImpl?: typeof fetch;
   identity?: boolean;
   productionUrl?: string | null;
   productionSha?: string | null;
@@ -189,7 +189,7 @@ function proofScenario(input: {
         if (requested !== input.name) throw new Error("injected reader name mismatch");
         return resolution(input.name, input.owner, input.records);
       },
-      fetchImpl: input.fetchImpl,
+      manifestFetchImpl: input.manifestFetchImpl,
       identityReader: input.identity ? async () => ercChain(input.owner) : undefined,
     },
     productionUrl: input.productionUrl ?? null,
@@ -209,7 +209,7 @@ function scenarioFor(id: SimCase): Scenario {
       panel: "FIXTURE VERIFICATION",
       owner: LIVE_OWNER,
       records: { "ai4.proof": FIXTURE_URL, "ai4.proof.sha256": digestOf(bytes) },
-      fetchImpl: jsonFetch(bytes),
+      manifestFetchImpl: jsonFetch(bytes),
       notes: [fixtureNote],
     });
   }
@@ -238,7 +238,7 @@ function scenarioFor(id: SimCase): Scenario {
       panel: "FIXTURE VERIFICATION",
       owner: LIVE_OWNER,
       records: { "ai4.proof": FIXTURE_URL, "ai4.proof.sha256": "b".repeat(64) },
-      fetchImpl: jsonFetch(bytes),
+      manifestFetchImpl: jsonFetch(bytes),
       notes: [fixtureNote, "Declared digest does not match the fetched bytes."],
     });
   }
@@ -250,7 +250,7 @@ function scenarioFor(id: SimCase): Scenario {
       panel: "FIXTURE VERIFICATION",
       owner: LIVE_OWNER,
       records: { "ai4.proof": FIXTURE_URL, "ai4.proof.sha256": digestOf(bytes) },
-      fetchImpl: jsonFetch(bytes),
+      manifestFetchImpl: jsonFetch(bytes),
       notes: [fixtureNote, "Manifest subject does not match the name."],
     });
   }
@@ -262,7 +262,7 @@ function scenarioFor(id: SimCase): Scenario {
       panel: "FIXTURE VERIFICATION",
       owner: LIVE_OWNER,
       records: { "ai4.proof": FIXTURE_URL, "ai4.proof.sha256": digestOf(bytes) },
-      fetchImpl: jsonFetch(bytes),
+      manifestFetchImpl: jsonFetch(bytes),
       notes: [fixtureNote, "Manifest issuer owner does not match the injected UNS owner."],
     });
   }
@@ -279,7 +279,7 @@ function scenarioFor(id: SimCase): Scenario {
       panel: "FIXTURE VERIFICATION",
       owner: LIVE_OWNER,
       records: { "ai4.proof": FIXTURE_URL, "ai4.proof.sha256": digestOf(bytes) },
-      fetchImpl: jsonFetch(bytes),
+      manifestFetchImpl: jsonFetch(bytes),
       notes: [fixtureNote, "Schema is not ai4.proof-manifest.v1."],
     });
   }
@@ -291,7 +291,7 @@ function scenarioFor(id: SimCase): Scenario {
       panel: "FIXTURE VERIFICATION",
       owner: LIVE_OWNER,
       records: { "ai4.proof": FIXTURE_URL, "ai4.proof.sha256": digestOf(bytes) },
-      fetchImpl: failingFetch(),
+      manifestFetchImpl: failingFetch(),
       notes: [fixtureNote, "Manifest transport failed inside the real verifier."],
     });
   }
@@ -313,7 +313,7 @@ function scenarioFor(id: SimCase): Scenario {
     panel: "FIXTURE VERIFICATION",
     owner: LIVE_OWNER,
     records: { "ai4.proof": FIXTURE_URL, "ai4.proof.sha256": digestOf(bytes) },
-    fetchImpl: jsonFetch(bytes),
+    manifestFetchImpl: jsonFetch(bytes),
     notes: [fixtureNote, "No ERC-8004 pointer is injected. Proof status does not imply ERC-8004 verification."],
   });
 }
