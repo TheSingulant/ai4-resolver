@@ -147,9 +147,11 @@ The manifest must also declare the same `.ai4` subject name. A digest match with
 
 The verifier accepts only HTTPS manifest URLs, rejects userinfo, validates resolved addresses against private and special-use ranges, revalidates redirects, limits redirects, requires a JSON media type, and caps manifest responses at 256 KiB.
 
+Each manifest request, including every redirect hop, resolves the hostname, keeps only addresses that pass that IP policy, and opens TLS to one validated address. The original hostname stays the TLS server name and the Host header. The connection does not perform a second DNS lookup. See `SECURITY.md` for the limits that remain.
+
 The SHA-256 digest is computed over the bytes exposed to the verifier after normal HTTP content decoding. It is not a hash of TLS framing or compressed on-wire bytes.
 
-The built-in server binds to `127.0.0.1` by default. DNS checks reduce SSRF risk, but hostname validation and connection establishment are still separate operations when the default fetch implementation is used. Operators exposing the service beyond localhost should treat DNS rebinding as residual risk until connection pinning is implemented.
+The built-in server binds to `127.0.0.1` by default. Pinning the manifest connection to a validated address reduces DNS rebinding between the check and the socket. It does not eliminate SSRF, and it does not make a public endpoint trustworthy.
 
 ## Status words
 

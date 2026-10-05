@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import type { lookup } from "node:dns/promises";
+import type tls from "node:tls";
 import { getAddress } from "ethers";
-import { safeFetchJsonBytes } from "./safe-fetch.js";
+import { safeFetchJsonBytes, type PinEvent, type PinnedTlsConnect } from "./safe-fetch.js";
 import { normalizeAi4Name } from "./uns.js";
 
 export const AI4_PROOF_RECORD = "ai4.proof";
@@ -116,8 +117,15 @@ export function inspectProofDeclaration(
 export async function verifyProofDeclaration(
   name: string,
   records: Record<string, string>,
-  fetchImpl: typeof fetch = fetch,
-  context: { owner?: string | null; dnsLookup?: typeof lookup } = {},
+  fetchImpl?: typeof fetch,
+  context: {
+    owner?: string | null;
+    dnsLookup?: typeof lookup;
+    connect?: PinnedTlsConnect;
+    ca?: tls.ConnectionOptions["ca"];
+    timeoutMs?: number;
+    onPin?: (event: PinEvent) => void;
+  } = {},
 ): Promise<ProofDeclarationResult> {
   const normalized = normalizeAi4Name(name);
   const declaration = inspectProofDeclaration(normalized, records);
@@ -129,7 +137,13 @@ export async function verifyProofDeclaration(
   let bytes: Uint8Array;
   let finalUrl: string;
   try {
-    const safe = await safeFetchJsonBytes(uri, fetchImpl, { dnsLookup: context.dnsLookup });
+    const safe = await safeFetchJsonBytes(uri, fetchImpl, {
+      dnsLookup: context.dnsLookup,
+      connect: context.connect,
+      ca: context.ca,
+      timeoutMs: context.timeoutMs,
+      onPin: context.onPin,
+    });
     response = safe.response;
     bytes = safe.bytes;
     finalUrl = safe.finalUrl;

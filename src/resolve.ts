@@ -240,7 +240,8 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
     : null;
   const identity = resolveIdentityFromReads(uns.owner, parsed, chain);
   const profile = normalizeProfile({ uns, identity, simulation: false });
-  const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.fetchImpl ?? fetch, { owner: uns.owner });
+  // Proof manifests use the pinned HTTPS client. options.fetchImpl stays on UNS and ERC-8004 reads.
+  const proofManifest = await verifyProofDeclaration(normalized, uns.records, undefined, { owner: uns.owner });
   return applyProofManifestResult(profile, proofManifest);
 }
 

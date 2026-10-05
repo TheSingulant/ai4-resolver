@@ -1,8 +1,35 @@
 import { lookup } from "node:dns/promises";
+import http from "node:http";
+import https from "node:https";
 import { isIP } from "node:net";
+import { Readable } from "node:stream";
+import tls from "node:tls";
+import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
 export const DEFAULT_MAX_MANIFEST_BYTES = 256 * 1024;
 export const DEFAULT_MAX_REDIRECTS = 5;
+export const DEFAULT_FETCH_TIMEOUT_MS = 12_000;
+
+export interface PinEvent {
+  hop: number;
+  hostname: string;
+  address: string;
+  family: 4 | 6;
+}
+
+export type PinnedSocketOptions = tls.ConnectionOptions & { family?: number };
+
+export type PinnedTlsConnect = (options: PinnedSocketOptions) => tls.TLSSocket;
+
+export interface SafeFetchOptions {
+  maxBytes?: number;
+  maxRedirects?: number;
+  timeoutMs?: number;
+  dnsLookup?: typeof lookup;
+  connect?: PinnedTlsConnect;
+  ca?: tls.ConnectionOptions["ca"];
+  onPin?: (event: PinEvent) => void;
+}
 
 function parseIpv4(value: string): number[] | null {
   const parts = value.split(".");
@@ -109,27 +136,105 @@ export function isPrivateOrSpecialIp(value: string): boolean {
   return true;
 }
 
+function bareHostname(url: URL): string {
+  let hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  while (hostname.endsWith(".")) hostname = hostname.slice(0, -1);
+  return hostname;
+}
+
+function hostHeader(url: URL, hostname: string): string {
+  const formatted = hostname.includes(":") ? `[${hostname}]` : hostname;
+  if (!url.port || url.port === "443") return formatted;
+  return `${formatted}:${url.port}`;
+}
+
+function parseHttpsUrl(rawUrl: string): URL {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error("manifest_url_rejected");
+  }
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("manifest_url_rejected");
+  }
+  const hostname = bareHostname(url);
+  if (!hostname || hostname === "localhost" || hostname.endsWith(".localhost")) {
+    throw new Error("manifest_host_rejected");
+  }
+  return url;
+}
+
+interface PinnedTarget {
+  url: URL;
+  hostname: string;
+  address: string;
+  family: 4 | 6;
+  port: number;
+  hostHeader: string;
+  path: string;
+  servername?: string;
+}
+
+async function pinHttpsUrl(rawUrl: string, dnsLookup: typeof lookup): Promise<PinnedTarget> {
+  const url = parseHttpsUrl(rawUrl);
+  const hostname = bareHostname(url);
+  const selected = await selectValidatedAddress(hostname, dnsLookup);
+  const servername = isIP(hostname) ? undefined : hostname;
+  return {
+    url,
+    hostname,
+    address: selected.address,
+    family: selected.family,
+    port: url.port ? Number(url.port) : 443,
+    hostHeader: hostHeader(url, hostname),
+    path: `${url.pathname}${url.search}`,
+    servername,
+  };
+}
+
+async function selectValidatedAddress(
+  hostname: string,
+  dnsLookup: typeof lookup,
+): Promise<{ address: string; family: 4 | 6 }> {
+  if (isIP(hostname)) {
+    if (isPrivateOrSpecialIp(hostname)) throw new Error("manifest_host_rejected");
+    return { address: hostname, family: isIP(hostname) as 4 | 6 };
+  }
+
+  let records: Array<{ address: string; family: number }>;
+  try {
+    records = await dnsLookup(hostname, { all: true, verbatim: true });
+  } catch {
+    throw new Error("manifest_host_rejected");
+  }
+  if (!Array.isArray(records)) throw new Error("manifest_host_rejected");
+
+  for (const entry of records) {
+    if (!entry || typeof entry.address !== "string") continue;
+    const address = entry.address.replace(/^\[|\]$/g, "");
+    const version = isIP(address);
+    if (version !== 4 && version !== 6) continue;
+    if (isPrivateOrSpecialIp(address)) continue;
+    return { address, family: version };
+  }
+  throw new Error("manifest_host_rejected");
+}
+
 export async function assertPublicHttpsUrl(
   rawUrl: string,
   dnsLookup: typeof lookup = lookup,
 ): Promise<URL> {
-  const url = new URL(rawUrl);
-  if (url.protocol !== "https:" || url.username || url.password) {
-    throw new Error("manifest_url_rejected");
+  return (await pinHttpsUrl(rawUrl, dnsLookup)).url;
+}
+
+function tracePin(event: PinEvent, onPin?: (event: PinEvent) => void): void {
+  onPin?.(event);
+  if (process.env.AI4_FETCH_PIN_LOG === "1") {
+    process.stderr.write(
+      `ai4-fetch-pin hop=${event.hop} host=${event.hostname} address=${event.address} family=IPv${event.family}\n`,
+    );
   }
-  const hostname = url.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (hostname === "localhost" || hostname.endsWith(".localhost")) {
-    throw new Error("manifest_host_rejected");
-  }
-  if (isIP(hostname)) {
-    if (isPrivateOrSpecialIp(hostname)) throw new Error("manifest_host_rejected");
-    return url;
-  }
-  const addresses = await dnsLookup(hostname, { all: true, verbatim: true });
-  if (addresses.length === 0 || addresses.some((entry) => isPrivateOrSpecialIp(entry.address))) {
-    throw new Error("manifest_host_rejected");
-  }
-  return url;
 }
 
 async function readLimited(response: Response, maxBytes: number): Promise<Uint8Array> {
@@ -168,6 +273,222 @@ function isJsonMediaType(value: string | null): boolean {
   return mediaType === "application/json" || mediaType.endsWith("+json");
 }
 
+function isRedirect(status: number): boolean {
+  return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+}
+
+function toHeaders(headers: http.IncomingHttpHeaders): Headers {
+  const out = new Headers();
+  for (const [key, value] of Object.entries(headers)) {
+    if (value === undefined) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) out.append(key, item);
+    } else {
+      out.set(key, value);
+    }
+  }
+  return out;
+}
+
+function decodeStream(stream: Readable, encoding: string | null): Readable {
+  const value = (encoding ?? "identity").split(",")[0]?.trim().toLowerCase() ?? "identity";
+  if (value === "identity" || value === "") return stream;
+  if (value === "gzip" || value === "x-gzip") return stream.pipe(createGunzip());
+  if (value === "deflate") return stream.pipe(createInflate());
+  if (value === "br") return stream.pipe(createBrotliDecompress());
+  stream.destroy();
+  throw new Error("manifest_transport_failed");
+}
+
+async function readDecoded(
+  stream: Readable,
+  encoding: string | null,
+  maxBytes: number,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  if (signal.aborted) throw new Error("manifest_timeout");
+  const source = decodeStream(stream, encoding);
+  const onAbort = () => {
+    source.destroy(new Error("manifest_timeout"));
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for await (const chunk of source) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.byteLength;
+      if (total > maxBytes) throw new Error("manifest_too_large");
+      chunks.push(buf);
+    }
+  } catch (error) {
+    if (error instanceof Error && (error.message === "manifest_too_large" || error.message === "manifest_timeout")) {
+      throw error;
+    }
+    if (signal.aborted) throw new Error("manifest_timeout");
+    throw new Error("manifest_transport_failed");
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+  return new Uint8Array(Buffer.concat(chunks, total));
+}
+
+interface Hop {
+  status: number;
+  headers: Headers;
+  readBody: (maxBytes: number) => Promise<Uint8Array>;
+  cancel: () => void;
+}
+
+function transportError(error: unknown, signal: AbortSignal): Error {
+  const name = error instanceof Error ? error.name : "";
+  if (signal.aborted || name === "AbortError" || name === "TimeoutError") {
+    return new Error("manifest_timeout");
+  }
+  return new Error("manifest_transport_failed");
+}
+
+function pinnedHop(
+  target: PinnedTarget,
+  options: { connect: PinnedTlsConnect; ca?: tls.ConnectionOptions["ca"]; signal: AbortSignal; timeoutMs: number },
+): Promise<Hop> {
+  return new Promise((resolve, reject) => {
+    const agent = new https.Agent({ keepAlive: false, maxSockets: 1, maxFreeSockets: 0 });
+    let socket: tls.TLSSocket | undefined;
+    let request: http.ClientRequest | undefined;
+    let settled = false;
+    let destroyed = false;
+
+    const destroyAll = () => {
+      if (destroyed) return;
+      destroyed = true;
+      socket?.destroy();
+      request?.destroy();
+      agent.destroy();
+    };
+    const fail = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      destroyAll();
+      reject(error);
+    };
+
+    agent.createConnection = ((opts: PinnedSocketOptions) => {
+      const tlsOptions: PinnedSocketOptions = {
+        host: opts.host,
+        port: opts.port,
+        family: opts.family,
+        rejectUnauthorized: true,
+      };
+      if (typeof opts.servername === "string" && opts.servername.length > 0 && !isIP(opts.servername)) {
+        tlsOptions.servername = opts.servername;
+      }
+      if (options.ca !== undefined) tlsOptions.ca = options.ca;
+      socket = options.connect(tlsOptions);
+      socket.once("error", (error: NodeJS.ErrnoException) => {
+        fail(transportError(error, options.signal));
+      });
+      return socket;
+    }) as https.Agent["createConnection"];
+
+    const req = https.request(
+      {
+        method: "GET",
+        agent,
+        host: target.address,
+        family: target.family,
+        port: target.port,
+        servername: target.servername,
+        path: target.path || "/",
+        headers: {
+          host: target.hostHeader,
+          accept: "application/json",
+          "accept-encoding": "identity",
+          connection: "close",
+        },
+        rejectUnauthorized: true,
+        ca: options.ca,
+        signal: options.signal,
+      },
+      (res) => {
+        if (settled) {
+          res.destroy();
+          destroyAll();
+          return;
+        }
+        settled = true;
+        const headers = toHeaders(res.headers);
+        let closed = false;
+        const cancel = () => {
+          if (closed) return;
+          closed = true;
+          res.destroy();
+          destroyAll();
+        };
+        resolve({
+          status: res.statusCode ?? 0,
+          headers,
+          cancel,
+          readBody: async (maxBytes: number) => {
+            try {
+              const lengthHeader = headers.get("content-length");
+              if (lengthHeader && Number(lengthHeader) > maxBytes) throw new Error("manifest_too_large");
+              return await readDecoded(res, headers.get("content-encoding"), maxBytes, options.signal);
+            } finally {
+              cancel();
+            }
+          },
+        });
+      },
+    );
+    request = req;
+    req.setTimeout(options.timeoutMs, () => {
+      fail(new Error("manifest_timeout"));
+    });
+    req.on("error", (error) => {
+      fail(transportError(error, options.signal));
+    });
+    if (options.signal.aborted) {
+      fail(new Error("manifest_timeout"));
+      return;
+    }
+    options.signal.addEventListener("abort", () => fail(new Error("manifest_timeout")), { once: true });
+    req.end();
+  });
+}
+
+async function fetchHop(url: URL, fetchImpl: typeof fetch, signal: AbortSignal): Promise<Hop> {
+  let response: Response;
+  try {
+    response = await fetchImpl(url.toString(), {
+      headers: { accept: "application/json" },
+      redirect: "manual",
+      signal,
+    });
+  } catch (error) {
+    throw transportError(error, signal);
+  }
+  let closed = false;
+  const cancel = () => {
+    if (closed) return;
+    closed = true;
+    void response.body?.cancel().catch(() => undefined);
+  };
+  return {
+    status: response.status,
+    headers: response.headers,
+    cancel,
+    readBody: async (maxBytes: number) => {
+      try {
+        return await readLimited(response, maxBytes);
+      } catch (error) {
+        cancel();
+        throw error;
+      }
+    },
+  };
+}
+
 export interface SafeFetchResult {
   response: Response;
   bytes: Uint8Array;
@@ -176,40 +497,55 @@ export interface SafeFetchResult {
 
 export async function safeFetchJsonBytes(
   rawUrl: string,
-  fetchImpl: typeof fetch = fetch,
-  options: {
-    maxBytes?: number;
-    maxRedirects?: number;
-    dnsLookup?: typeof lookup;
-  } = {},
+  fetchImpl?: typeof fetch,
+  options: SafeFetchOptions = {},
 ): Promise<SafeFetchResult> {
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_MANIFEST_BYTES;
   const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
-  let current = (await assertPublicHttpsUrl(rawUrl, options.dnsLookup)).toString();
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+  const dnsLookup = options.dnsLookup ?? lookup;
+  const connect = options.connect ?? tls.connect;
+  let current = rawUrl;
 
-  for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
-    const response = await fetchImpl(current, {
-      headers: { accept: "application/json" },
-      redirect: "manual",
-      signal: AbortSignal.timeout(12_000),
-    });
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    const pinned = await pinHttpsUrl(current, dnsLookup);
+    tracePin(
+      { hop, hostname: pinned.hostname, address: pinned.address, family: pinned.family },
+      options.onPin,
+    );
+    const signal = AbortSignal.timeout(timeoutMs);
+    const result = fetchImpl
+      ? await fetchHop(pinned.url, fetchImpl, signal)
+      : await pinnedHop(pinned, { connect, ca: options.ca, signal, timeoutMs });
 
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      await response.body?.cancel();
-      if (redirects === maxRedirects) throw new Error("manifest_redirect_limit");
-      const location = response.headers.get("location");
-      if (!location) throw new Error("manifest_redirect_missing_location");
-      const next = new URL(location, current).toString();
-      current = (await assertPublicHttpsUrl(next, options.dnsLookup)).toString();
-      continue;
+    try {
+      if (isRedirect(result.status)) {
+        result.cancel();
+        if (hop === maxRedirects) throw new Error("manifest_redirect_limit");
+        const location = result.headers.get("location");
+        if (!location) throw new Error("manifest_redirect_missing_location");
+        current = new URL(location, pinned.url).toString();
+        continue;
+      }
+
+      const ok = result.status >= 200 && result.status < 300;
+      if (ok && !isJsonMediaType(result.headers.get("content-type"))) {
+        result.cancel();
+        throw new Error("manifest_content_type_rejected");
+      }
+      const bytes = ok ? await result.readBody(maxBytes) : new Uint8Array();
+      if (!ok) result.cancel();
+      const payload = new ArrayBuffer(bytes.byteLength);
+      new Uint8Array(payload).set(bytes);
+      return {
+        response: new Response(ok ? payload : null, { status: result.status, headers: result.headers }),
+        bytes,
+        finalUrl: pinned.url.toString(),
+      };
+    } catch (error) {
+      result.cancel();
+      throw error;
     }
-
-    if (response.ok && !isJsonMediaType(response.headers.get("content-type"))) {
-      await response.body?.cancel();
-      throw new Error("manifest_content_type_rejected");
-    }
-    const bytes = response.ok ? await readLimited(response, maxBytes) : new Uint8Array();
-    return { response, bytes, finalUrl: current };
   }
   throw new Error("manifest_redirect_limit");
 }
