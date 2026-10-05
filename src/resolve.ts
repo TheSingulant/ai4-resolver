@@ -44,6 +44,8 @@ export interface ResolveOptions {
   rpcUrl?: string | null;
   udApiKey?: string | null;
   fetchImpl?: typeof fetch;
+  /** Replaces only the manifest HTTP exchange after URL and DNS policy. Omitted uses the pinned client. */
+  manifestFetchImpl?: typeof fetch;
   rpcUrls?: Record<string, string>;
   unsReader?: (name: string) => Promise<UnsResolution>;
   identityReader?: (pointer: AgentPointer) => Promise<ChainIdentityRead>;
@@ -240,8 +242,9 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
     : null;
   const identity = resolveIdentityFromReads(uns.owner, parsed, chain);
   const profile = normalizeProfile({ uns, identity, simulation: false });
-  // Proof manifests use the pinned HTTPS client. options.fetchImpl stays on UNS and ERC-8004 reads.
-  const proofManifest = await verifyProofDeclaration(normalized, uns.records, undefined, { owner: uns.owner });
+  // Proof manifests use the pinned HTTPS client unless manifestFetchImpl is set.
+  // options.fetchImpl stays on UNS and ERC-8004 reads and is not forwarded here.
+  const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.manifestFetchImpl, { owner: uns.owner });
   return applyProofManifestResult(profile, proofManifest);
 }
 
