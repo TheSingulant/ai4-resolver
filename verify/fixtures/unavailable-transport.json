@@ -1,0 +1,41 @@
+{
+  "context": "fixture",
+  "label": "SIMULATED / NOT ON-CHAIN",
+  "panel": "UNAVAILABLE TRANSPORT FIXTURE",
+  "name": "architect.ai4",
+  "status": "unavailable",
+  "identity": {
+    "normalized_name": "architect.ai4",
+    "chain": "eip155:137 (Polygon)",
+    "registry": "unavailable",
+    "token_id": "unavailable",
+    "namehash": "unavailable",
+    "current_owner": "0xA3Ac252805dbC452c232dFb2b5eEF7F3f274501D",
+    "resolver": "unavailable"
+  },
+  "proof_records": {
+    "ai4.proof": "https://example.invalid/unavailable-transport.json",
+    "ai4.proof.sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "manifest": {
+    "fetch_status": "transport failed",
+    "declared_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "computed_sha256": "unavailable",
+    "schema_version": "unavailable",
+    "subject_name": "unavailable",
+    "final_url": "unavailable"
+  },
+  "binding": {
+    "subject_match": "not checked",
+    "issuer_name_match": "not checked",
+    "issuer_owner_match": "not checked",
+    "domain_binding_status": "unavailable"
+  },
+  "identity_binding": {
+    "status": "unavailable",
+    "note": "ERC-8004 binding is separate from manifest transport."
+  },
+  "notes": [
+    "Manifest fetch failed or was rejected by transport policy."
+  ]
+}

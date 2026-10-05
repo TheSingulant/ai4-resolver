@@ -1,0 +1,45 @@
+{
+  "context": "fixture",
+  "label": "SIMULATED / NOT ON-CHAIN",
+  "panel": "PREPARED MANIFEST",
+  "name": "architect.ai4",
+  "status": "verified",
+  "production_manifest_url": "https://www.thesingulant.ai/proof/manifests/architect-ai4.json",
+  "production_manifest_sha256": "0d8e6572588523f262ed45598e72835f791922d9d18df0705702185a616c6fae",
+  "production_note": "Local simulated example. The production URL was not in this repo. It was read from the published file at www.thesingulant.ai. No frozen 64 character digest was stored in this repo. The SHA-256 shown here was measured read-only from those published bytes. It is not an on-chain ai4.proof.sha256 record. This panel does not verify the live name.",
+  "identity": {
+    "normalized_name": "architect.ai4",
+    "chain": "eip155:137 (Polygon)",
+    "registry": "unavailable",
+    "token_id": "unavailable",
+    "namehash": "unavailable",
+    "current_owner": "0xA3Ac252805dbC452c232dFb2b5eEF7F3f274501D",
+    "resolver": "unavailable"
+  },
+  "proof_records": {
+    "ai4.proof": "https://www.thesingulant.ai/proof/manifests/architect-ai4.json",
+    "ai4.proof.sha256": "0d8e6572588523f262ed45598e72835f791922d9d18df0705702185a616c6fae"
+  },
+  "manifest": {
+    "fetch_status": "fetched",
+    "declared_sha256": "0d8e6572588523f262ed45598e72835f791922d9d18df0705702185a616c6fae",
+    "computed_sha256": "0d8e6572588523f262ed45598e72835f791922d9d18df0705702185a616c6fae",
+    "schema_version": "ai4.proof-manifest.v1",
+    "subject_name": "architect.ai4",
+    "final_url": "https://www.thesingulant.ai/proof/manifests/architect-ai4.json"
+  },
+  "binding": {
+    "subject_match": "match",
+    "issuer_name_match": "match",
+    "issuer_owner_match": "match",
+    "domain_binding_status": "verified"
+  },
+  "identity_binding": {
+    "status": "unavailable",
+    "note": "This prepared manifest fixture does not include an ERC-8004 pointer. ERC-8004 binding stays separate from proof binding."
+  },
+  "notes": [
+    "Proof status verified applies only inside this simulated fixture.",
+    "Fixture identity values are not a live chain read."
+  ]
+}
