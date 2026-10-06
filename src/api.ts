@@ -184,6 +184,8 @@ interface BudgetResult {
   timedOut: boolean;
   value?: VerificationResponse;
   error?: unknown;
+  /** Fulfills when the verification task settles, including after a timeout response. */
+  done: Promise<void>;
 }
 
 async function runWithBudget(
@@ -191,7 +193,7 @@ async function runWithBudget(
   parent: AbortSignal | undefined,
   work: (signal: AbortSignal) => Promise<VerificationResponse>,
 ): Promise<BudgetResult> {
-  if (parent?.aborted) return { timedOut: true };
+  if (parent?.aborted) return { timedOut: true, done: Promise.resolve() };
   const controller = new AbortController();
   const signal = parent ? AbortSignal.any([controller.signal, parent]) : controller.signal;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -205,15 +207,21 @@ async function runWithBudget(
     (value) => ({ kind: "value" as const, value }),
     (error) => ({ kind: "error" as const, error }),
   );
+  const done = task.then(
+    () => undefined,
+    () => undefined,
+  );
   try {
     const winner = await Promise.race([task, timeout]);
-    if (winner === "timeout") return { timedOut: true };
+    if (winner === "timeout") return { timedOut: true, done };
     if (winner.kind === "error") {
-      if (controller.signal.aborted || parent?.aborted) return { timedOut: true };
-      if (winner.error instanceof ResolveError && winner.error.code === "verify_budget") return { timedOut: true };
-      return { timedOut: false, error: winner.error };
+      if (controller.signal.aborted || parent?.aborted) return { timedOut: true, done };
+      if (winner.error instanceof ResolveError && winner.error.code === "verify_budget") {
+        return { timedOut: true, done };
+      }
+      return { timedOut: false, error: winner.error, done };
     }
-    return { timedOut: false, value: winner.value };
+    return { timedOut: false, value: winner.value, done };
   } finally {
     if (timer) clearTimeout(timer);
   }
@@ -362,27 +370,37 @@ export function createVerificationServer(
     }
 
     active += 1;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      active -= 1;
+    };
+    let outcome: BudgetResult;
     try {
-      const outcome = await runWithBudget(runtime.maxVerifyMs, options.signal, (signal) =>
+      outcome = await runWithBudget(runtime.maxVerifyMs, options.signal, (signal) =>
         verifyName(normalized, { ...options, signal }),
       );
-      if (outcome.timedOut) {
-        const body = unavailableVerification(normalized);
-        logVerify(normalized, 422, started, body.proof_manifest.status, "timeout");
-        writeJson(req, res, 422, body);
-        return;
-      }
-      if (!outcome.value) {
-        logVerify(normalized, 400, started, null, null);
-        writeJson(req, res, 400, { error: "verification_failed" });
-        return;
-      }
-      const status = outcome.value.ok ? 200 : 422;
-      logVerify(normalized, status, started, outcome.value.proof_manifest.status, classifyProofTransport(outcome.value));
-      writeJson(req, res, status, outcome.value);
-    } finally {
-      active -= 1;
+    } catch (error) {
+      release();
+      throw error;
     }
+    // The client can receive the timeout now. The slot stays until the task settles.
+    void outcome.done.finally(release);
+    if (outcome.timedOut) {
+      const body = unavailableVerification(normalized);
+      logVerify(normalized, 422, started, body.proof_manifest.status, "timeout");
+      writeJson(req, res, 422, body);
+      return;
+    }
+    if (!outcome.value) {
+      logVerify(normalized, 400, started, null, null);
+      writeJson(req, res, 400, { error: "verification_failed" });
+      return;
+    }
+    const status = outcome.value.ok ? 200 : 422;
+    logVerify(normalized, status, started, outcome.value.proof_manifest.status, classifyProofTransport(outcome.value));
+    writeJson(req, res, status, outcome.value);
   }
 
   server.drain = () => {

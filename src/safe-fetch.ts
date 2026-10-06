@@ -6,6 +6,7 @@ import { Readable } from "node:stream";
 import tls from "node:tls";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 import { attemptSignal } from "./deadline.js";
+import { lookupManifestHost } from "./manifest-dns.js";
 
 export const DEFAULT_MAX_MANIFEST_BYTES = 256 * 1024;
 export const DEFAULT_MAX_REDIRECTS = 5;
@@ -208,7 +209,8 @@ async function selectValidatedAddress(
   let records: Array<{ address: string; family: number }>;
   try {
     records = await dnsLookup(hostname, { all: true, verbatim: true });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "manifest_timeout") throw error;
     throw new Error("manifest_host_rejected");
   }
   if (!Array.isArray(records)) throw new Error("manifest_host_rejected");
@@ -222,6 +224,10 @@ async function selectValidatedAddress(
     return { address, family: version };
   }
   throw new Error("manifest_host_rejected");
+}
+
+function defaultManifestLookup(signal?: AbortSignal): typeof lookup {
+  return (async (hostname: string) => lookupManifestHost(hostname, signal)) as unknown as typeof lookup;
 }
 
 export async function assertPublicHttpsUrl(
@@ -507,7 +513,7 @@ export async function safeFetchJsonBytes(
   const maxBytes = options.maxBytes ?? DEFAULT_MAX_MANIFEST_BYTES;
   const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
   const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
-  const dnsLookup = options.dnsLookup ?? lookup;
+  const dnsLookup = options.dnsLookup ?? defaultManifestLookup(options.signal);
   const connect = options.connect ?? tls.connect;
   let current = rawUrl;
 

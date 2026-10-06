@@ -3,6 +3,7 @@
  * This module does not sign transactions, write domain records, or register agents.
  */
 
+import type { lookup } from "node:dns/promises";
 import { getAddress } from "ethers";
 import { parseAgentPointer, readIdentityOnChain, resolveIdentityFromReads } from "./erc8004.js";
 import { inspectProofDeclaration, verifyProofDeclaration } from "./manifest.js";
@@ -55,6 +56,8 @@ export interface ResolveOptions {
   identityReader?: (pointer: AgentPointer, context?: ReaderContext) => Promise<ChainIdentityRead>;
   /** Stops leftover resolution work. It does not add a proof status. */
   signal?: AbortSignal;
+  /** Manifest hostname lookup. Omitted uses one abortable resolver per hop. */
+  dnsLookup?: typeof lookup;
 }
 
 function ensureBudget(signal?: AbortSignal): void {
@@ -264,6 +267,7 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
   const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.manifestFetchImpl, {
     owner: uns.owner,
     signal: options.signal,
+    dnsLookup: options.dnsLookup,
   });
   return applyProofManifestResult(profile, proofManifest);
 }
