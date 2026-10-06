@@ -1,6 +1,6 @@
 /**
  * Local integration harness.
- * Runs the PR #2 verifier HTTP server with injected UNS reads and fetch.
+ * Runs the verifier HTTP server with injected UNS reads and manifest transport.
  * Does not write domain records and does not change proof status rules.
  */
 

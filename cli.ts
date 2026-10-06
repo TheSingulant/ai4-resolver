@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ai4-resolve — read-only .ai4 → AgentProfile CLI.
+ * ai4-resolve: read-only .ai4 → AgentProfile CLI.
  * Does not write Unstoppable records or sign transactions.
  */
 

@@ -1,6 +1,7 @@
 /**
- * Read-only .ai4 identity lookup plus a presence read of ai4.proof keys.
- * No manifest fetch, no signatures, no record writes.
+ * Read-only .ai4 identity lookup plus a direct presence read of ai4.proof keys.
+ * The presentation path does not promote or independently verify a manifest.
+ * No signatures and no record writes.
  */
 
 import { FetchRequest, Interface, JsonRpcProvider } from "ethers";
@@ -100,7 +101,7 @@ export async function lookupName(
         proofRead === "failed"
           ? ["Proof record read failed. Missing proof is not shown as verified."]
           : [
-              "Proof records are the ai4.proof and ai4.proof.sha256 values from a read-only ProxyReader getData call. This surface does not fetch a manifest.",
+              "Proof records are the ai4.proof and ai4.proof.sha256 values from a read-only ProxyReader getData call. This surface does not use a manifest result to promote the live proof status.",
             ],
     };
   } catch (error) {

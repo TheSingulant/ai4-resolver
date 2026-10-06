@@ -127,7 +127,7 @@ Both records must be present together. The resolver probes both keys on Polygon.
 
 This is deliberately separate from `agent.endpoint.proof`. The endpoint advertises a proof service. `ai4.proof` binds a name to one specific machine-readable proof manifest and its exact bytes.
 
-A verified manifest means the bytes and subject binding match the declaration. It does not mean the underlying claim is true, safe, authorized, or trustworthy. See `docs/AI4_RECORD_SPEC_V0_1.md` and `schemas/ai4-proof-manifest-v1.schema.json`.
+A verified manifest means the manifest bytes match `ai4.proof.sha256`, the schema is supported and valid, `subject.name` matches the resolved `.ai4` name, `issuer.type` is `uns-name`, `issuer.name` matches the resolved `.ai4` name, `issuer.owner` is present, and `issuer.owner` matches the resolved UNS owner. Verified does not mean truth, trust, safety, authorization, or endorsement. See `docs/AI4_RECORD_SPEC_V0_1.md` and `schemas/ai4-proof-manifest-v1.schema.json`.
 
 ### How the proof stays domain-bound
 

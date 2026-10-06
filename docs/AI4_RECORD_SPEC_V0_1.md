@@ -45,15 +45,21 @@ The manifest is intentionally small. It identifies the subject, issuer declarati
 5. Validate the URI and digest syntax.
 6. Fetch the manifest.
 7. SHA-256 the raw manifest bytes and compare to `ai4.proof.sha256`.
-8. Parse and validate the manifest.
-9. Require `manifest.subject.name` to equal the resolved `.ai4` name after DNS case-folding.
-10. Report verification facts separately from any policy or trust judgment.
+8. Parse and validate the manifest schema.
+9. Require `manifest.subject.name` to match the normalized resolved name. Otherwise the result is `conflict`.
+10. Require `manifest.issuer.type` to be `uns-name`. Otherwise the result is `conflict`.
+11. Require `manifest.issuer.name` to match the normalized resolved name. Otherwise the result is `conflict`.
+12. If `issuer.owner` is absent, the result remains `declared`.
+13. If resolved owner context is absent, the result remains `declared`.
+14. If `issuer.owner` and the resolved owner disagree, the result is `conflict`.
+15. Only a full owner match permits `verified`.
+16. Report verification facts separately from any policy or trust judgment.
 
 ## Status vocabulary
 
-- `declared`: syntactically valid pointer and digest are present.
-- `verified`: manifest bytes match the declared digest and the manifest binds back to the resolved name.
-- `conflict`: records disagree, the digest fails, or the manifest binds another name.
+- `declared`: a syntactically valid pointer and digest are present, or integrity and name binding succeeded but owner binding is absent.
+- `verified`: manifest bytes match `ai4.proof.sha256`, the schema is supported and valid, `subject.name` matches the normalized resolved name, `issuer.type` is `uns-name`, `issuer.name` matches the normalized resolved name, `issuer.owner` is present, and `issuer.owner` matches the resolved UNS owner.
+- `conflict`: records disagree, the digest fails, the manifest is invalid, or subject, issuer, or owner binding disagrees.
 - `unavailable`: no AI⁴ proof declaration exists or the manifest could not be retrieved.
 - `unsupported`: a future incompatible schema/version is encountered.
 
