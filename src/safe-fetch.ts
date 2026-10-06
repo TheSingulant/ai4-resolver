@@ -402,6 +402,7 @@ function pinnedHop(
         path: target.path || "/",
         headers: {
           host: target.hostHeader,
+          "user-agent": "ai4-resolver/0.1",
           accept: "application/json",
           "accept-encoding": "identity",
           connection: "close",

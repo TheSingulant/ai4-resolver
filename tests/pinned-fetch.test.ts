@@ -212,6 +212,30 @@ describe("pinned manifest transport", () => {
     }
   });
 
+  it("sends user-agent ai4-resolver/0.1 and keeps Host, SNI, and the validated socket target", async () => {
+    const { lookup } = dnsScript({ "example.test": [PUBLIC_V4] });
+    let parsed: ParsedRequest | undefined;
+    const { connect, seen, sockets } = scriptedConnect((_record, request) => {
+      parsed = request;
+      return jsonMessage("{}");
+    });
+    await safeFetchJsonBytes("https://example.test/manifest.json", undefined, {
+      dnsLookup: lookup,
+      connect,
+    });
+    expect(parsed?.headers["user-agent"]).toBe("ai4-resolver/0.1");
+    expect(parsed?.headers.host).toBe("example.test");
+    expect(seen).toEqual([
+      expect.objectContaining({
+        host: PUBLIC_V4,
+        servername: "example.test",
+        hostHeader: "example.test",
+        remoteAddress: PUBLIC_V4,
+      }),
+    ]);
+    expect(sockets.map((socket) => socket.remoteAddress)).toEqual([PUBLIC_V4]);
+  });
+
   it("uses a public answer from a mixed set and rejects an all-private set", async () => {
     const mixed = dnsScript({
       "mixed.test": ["10.0.0.1", "127.0.0.1", PUBLIC_V4, PUBLIC_V4_B, "169.254.169.254"],
