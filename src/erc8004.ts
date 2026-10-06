@@ -3,8 +3,9 @@
  * Read-only. Does not call register, setAgentURI, or setAgentWallet.
  */
 
-import { FetchRequest, Interface, JsonRpcProvider, getAddress } from "ethers";
+import { Interface, getAddress } from "ethers";
 import { attemptSignal } from "./deadline.js";
+import { openJsonRpcProvider } from "./rpc-transport.js";
 import type {
   AgentPointer,
   BindingStatus,
@@ -446,14 +447,7 @@ export async function readIdentityOnChain(
       : `public:${rpcUrl}`;
   notes.push(`Identity registry read via ${rpcLabel} on eip155:${pointer.chainId}.`);
   if (options.signal?.aborted) throw new Error("verification budget exceeded");
-  const request = new FetchRequest(rpcUrl);
-  request.timeout = 12_000;
-  const provider = new JsonRpcProvider(request, Number(pointer.chainId), { staticNetwork: true });
-  const onAbort = () => {
-    request.cancel();
-    provider.destroy();
-  };
-  options.signal?.addEventListener("abort", onAbort, { once: true });
+  const { provider, stop } = openJsonRpcProvider(rpcUrl, Number(pointer.chainId), options.signal);
   try {
     const code = await provider.getCode(pointer.registry);
     if (!code || code === "0x") {
@@ -557,8 +551,7 @@ export async function readIdentityOnChain(
     }
     return { agentUri, nftOwner, agentWallet, registration, notes, error: null };
   } finally {
-    options.signal?.removeEventListener("abort", onAbort);
-    provider.destroy();
+    stop();
   }
 }
 

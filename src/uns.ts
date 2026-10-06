@@ -4,8 +4,9 @@
  * Resolution HTTP API is used only when UD_API_KEY is supplied by the caller.
  */
 
-import { FetchRequest, Interface, JsonRpcProvider, getAddress, namehash } from "ethers";
+import { Interface, getAddress, namehash } from "ethers";
 import { attemptSignal } from "./deadline.js";
+import { openJsonRpcProvider } from "./rpc-transport.js";
 import type { UnsResolution } from "./types.js";
 
 export const POLYGON_CHAIN_REF = "137";
@@ -156,14 +157,7 @@ async function getDataAt(
   signal?: AbortSignal,
 ): Promise<{ resolver: string; owner: string; values: string[] }> {
   if (signal?.aborted) throw new UnsError("verification budget exceeded");
-  const request = new FetchRequest(rpcUrl);
-  request.timeout = 12_000;
-  const provider = new JsonRpcProvider(request, 137, { staticNetwork: true });
-  const onAbort = () => {
-    request.cancel();
-    provider.destroy();
-  };
-  signal?.addEventListener("abort", onAbort, { once: true });
+  const { provider, stop } = openJsonRpcProvider(rpcUrl, 137, signal);
   try {
     const data = proxyReaderInterface.encodeFunctionData("getData", [keys, tokenId]);
     const raw = await provider.call({ to: PROXY_READER, data });
@@ -173,8 +167,7 @@ async function getDataAt(
     const values = (decoded[2] as string[]).map((value) => String(value));
     return { resolver, owner, values };
   } finally {
-    signal?.removeEventListener("abort", onAbort);
-    provider.destroy();
+    stop();
   }
 }
 
