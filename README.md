@@ -183,6 +183,10 @@ tests/
 PHASE2A.md
 ```
 
+## Production verifier
+
+The built-in server stays on `127.0.0.1` unless `HOST` is set. Health, readiness, concurrency, and the deployment examples are in `docs/PRODUCTION_VERIFIER.md`. That document does not deploy a host, write DNS, or change proof status rules.
+
 ## Not in this phase
 
 No domain writes, no signed transactions, no ERC-8004 registration, no deployed registration files, no contact with Unstoppable, and no spend. Phase 2B record writes stay approval-gated. See `PHASE2A.md`.
