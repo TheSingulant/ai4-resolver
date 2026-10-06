@@ -29,23 +29,43 @@ export async function gracefulStop(server: VerificationServer, graceMs: number):
   });
 }
 
-/** Register SIGTERM and SIGINT. A second signal does not start a second stop. */
+function shutdownLine(event: string, version: string, message?: string): string {
+  const line: Record<string, string> = {
+    timestamp: new Date().toISOString(),
+    event,
+    version,
+  };
+  if (message) line.message = message.slice(0, 300);
+  return `${JSON.stringify(line)}\n`;
+}
+
+/** Register SIGTERM and SIGINT. The first signal drains. A second signal exits immediately. */
 export function installGracefulShutdown(server: VerificationServer, options: ShutdownOptions): () => void {
   const target = options.target ?? process;
   const exit = options.exit ?? ((code: number) => process.exit(code));
+  const version = options.version ?? "unknown";
   let started = false;
+  let forced = false;
   const onSignal = () => {
-    if (started) return;
+    if (started) {
+      if (forced) return;
+      forced = true;
+      process.stderr.write(shutdownLine("shutdown_forced", version));
+      exit(1);
+      return;
+    }
     started = true;
-    const line = {
-      timestamp: new Date().toISOString(),
-      event: "draining",
-      version: options.version ?? "unknown",
-    };
-    process.stdout.write(`${JSON.stringify(line)}\n`);
+    process.stdout.write(shutdownLine("draining", version));
     void gracefulStop(server, options.graceMs).then(
-      () => exit(0),
-      () => exit(0),
+      () => {
+        if (!forced) exit(0);
+      },
+      (error: unknown) => {
+        if (forced) return;
+        const message = error instanceof Error ? error.message : "shutdown failed";
+        process.stderr.write(shutdownLine("shutdown_error", version, message));
+        exit(1);
+      },
     );
   };
   target.on("SIGTERM", onSignal);

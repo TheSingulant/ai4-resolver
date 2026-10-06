@@ -109,6 +109,32 @@ describe("verifier config", () => {
     expect(loaded.runtime.versionHeader).not.toContain("/");
     expect(loaded.runtime.versionHeader).not.toContain("secrets");
   });
+
+  it("accepts https RPC hosts and plain http only for loopback", () => {
+    const secret = "rpc-path-secret";
+    expect(loadVerifierConfig({}).rpcUrl).toBeNull();
+    expect(loadVerifierConfig({ POLYGON_RPC_URL: "https://polygon-bor-rpc.publicnode.com" }).rpcUrl).toBe(
+      "https://polygon-bor-rpc.publicnode.com",
+    );
+    expect(loadVerifierConfig({ POLYGON_RPC_URL: "http://localhost:8545" }).rpcUrl).toBe("http://localhost:8545");
+    expect(loadVerifierConfig({ POLYGON_RPC_URL: "http://127.0.0.1:8545" }).rpcUrl).toBe("http://127.0.0.1:8545");
+    expect(loadVerifierConfig({ POLYGON_RPC_URL: "http://[::1]:8545" }).rpcUrl).toBe("http://[::1]:8545");
+
+    for (const raw of [
+      "http://rpc.example.invalid",
+      "http://10.1.2.3:8545",
+      "http://192.168.1.9:8545",
+      "http://172.16.0.4",
+      `http://169.254.169.254/${secret}`,
+    ]) {
+      const loaded = loadVerifierConfig({ POLYGON_RPC_URL: raw });
+      expect(loaded.ok).toBe(false);
+      expect(loaded.rpcUrl).toBeNull();
+      expect(loaded.errors).toContain("POLYGON_RPC_URL");
+      expect(loaded.errors.join(",")).not.toContain(secret);
+      expect(loaded.errors.join(",")).not.toContain("169.254");
+    }
+  });
 });
 
 function DEFAULT_PORT(): number {
@@ -379,6 +405,10 @@ describe("verification server runtime", () => {
         proof_status: "unavailable",
         transport_failure: "timeout",
       });
+      const settleDeadline = Date.now() + 1_000;
+      while (server.activeVerifications() > 0 && Date.now() < settleDeadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
       expect(server.activeVerifications()).toBe(0);
     } finally {
       await close(server);
@@ -417,7 +447,6 @@ describe("verification server runtime", () => {
     const first = fetch(`${base}/verify/inflight.ai4`);
     try {
       await startedPromise;
-      trigger();
       trigger();
       const ready = await fetch(`${base}/readyz`);
       expect(ready.status).toBe(503);
@@ -483,6 +512,91 @@ describe("verification server runtime", () => {
     } finally {
       release();
       await hung;
+    }
+  });
+
+  it("logs a shutdown error and exits nonzero when close fails", async () => {
+    const server = createVerificationServer({}, { logger() {} });
+    await listen(server);
+    const stderr: string[] = [];
+    const original = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderr.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    let exitCode: number | null = null;
+    server.close = ((callback?: (error?: Error) => void) => {
+      callback?.(Object.assign(new Error("close failed"), { code: "EFAIL" }));
+      return server;
+    }) as typeof server.close;
+    const trigger = installGracefulShutdown(server, {
+      graceMs: 1_000,
+      version: `${PACKAGE_VERSION}+unknown`,
+      exit: (code) => {
+        exitCode = code;
+      },
+      target: signalTarget(),
+    });
+    try {
+      trigger();
+      const deadline = Date.now() + 1_000;
+      while (exitCode === null && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(exitCode).toBe(1);
+      const text = stderr.join("");
+      expect(text).toContain("\"event\":\"shutdown_error\"");
+      expect(text).toContain("close failed");
+      expect(text).not.toContain("stack");
+      expect(text).not.toContain("POLYGON_RPC_URL");
+      expect(text).not.toContain("UD_API_KEY");
+    } finally {
+      process.stderr.write = original;
+    }
+  });
+
+  it("exits nonzero immediately on a second signal and does not exit 0 later", async () => {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started: () => void = () => {};
+    const startedPromise = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const server = createVerificationServer(
+      {
+        unsReader: async (name) => {
+          started();
+          await gate;
+          return found(name);
+        },
+      },
+      { logger() {} },
+    );
+    await listen(server);
+    const codes: number[] = [];
+    const trigger = installGracefulShutdown(server, {
+      graceMs: 2_000,
+      exit: (code) => {
+        codes.push(code);
+      },
+      target: signalTarget(),
+    });
+    const hung = fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/verify/second-signal.ai4`).catch(
+      () => null,
+    );
+    try {
+      await startedPromise;
+      trigger();
+      trigger();
+      expect(codes).toEqual([1]);
+      release();
+      await hung;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(codes).toEqual([1]);
+    } finally {
+      release();
     }
   });
 });

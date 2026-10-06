@@ -5,7 +5,7 @@
  * No credentials are embedded. architect.ai4 does not need to be verified.
  */
 
-const PROOF_STATUSES = new Set(["unavailable", "declared", "verified", "conflict", "unsupported"]);
+const NON_VERIFIED = new Set(["unavailable", "declared", "conflict", "unsupported"]);
 const base = (process.argv[2] || process.env.AI4_VERIFIER_URL || "").replace(/\/+$/, "");
 
 if (!base) {
@@ -75,13 +75,20 @@ expectVersion(invalid.response);
 assertNoStack("invalid name", invalid.body);
 
 const ordinary = await get("/verify/ordinary-unchecked.ai4");
-if (ordinary.response.status === 200) fail("ordinary name returned HTTP 200");
 expectVersion(ordinary.response);
 assertNoStack("ordinary name", ordinary.body);
-if (ordinary.body && typeof ordinary.body === "object" && ordinary.body.proof_manifest) {
-  const status = ordinary.body.proof_manifest.status;
-  if (!PROOF_STATUSES.has(status)) fail(`unexpected proof status ${status}`);
-  if (status === "verified") fail("ordinary name was verified");
+if (ordinary.response.status === 429 || ordinary.response.status >= 500) {
+  fail(`ordinary name returned ${ordinary.response.status}`);
+}
+if (ordinary.response.status === 400) {
+  if (!ordinary.body || ordinary.body.error !== "verification_failed") {
+    fail("ordinary name 400 was not verification_failed");
+  }
+} else if (ordinary.response.status === 422) {
+  const status = ordinary.body && typeof ordinary.body === "object" ? ordinary.body.proof_manifest?.status : undefined;
+  if (!NON_VERIFIED.has(status)) fail(`ordinary name 422 had proof status ${String(status)}`);
+} else {
+  fail(`ordinary name returned ${ordinary.response.status}`);
 }
 
 process.stdout.write(`smoke ok ${base}\n`);

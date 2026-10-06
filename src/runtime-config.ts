@@ -122,6 +122,11 @@ function parseOrigin(value: string | undefined, errors: string[]): string {
   return url.origin;
 }
 
+function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1";
+}
+
 function parseRpcUrl(value: string | undefined, errors: string[]): string | null {
   if (blank(value)) return null;
   const raw = value!.trim();
@@ -136,11 +141,14 @@ function parseRpcUrl(value: string | undefined, errors: string[]): string | null
     push(errors, "POLYGON_RPC_URL");
     return null;
   }
-  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) {
+  if (url.username || url.password) {
     push(errors, "POLYGON_RPC_URL");
     return null;
   }
-  return raw;
+  if (url.protocol === "https:") return raw;
+  if (url.protocol === "http:" && isLoopbackHost(url.hostname)) return raw;
+  push(errors, "POLYGON_RPC_URL");
+  return null;
 }
 
 function parseApiKey(value: string | undefined, errors: string[]): string | null {

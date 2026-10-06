@@ -29,7 +29,7 @@ The process reads environment variables at startup. Blank values use the default
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | Listen address |
 | `PORT` | `8787` | Listen port |
-| `POLYGON_RPC_URL` | unset | Polygon RPC. Replaces the public list. Not logged. |
+| `POLYGON_RPC_URL` | unset | Polygon RPC. Replaces the public list. Not logged. `https://` is accepted. Plain `http://` is accepted only for `localhost`, `127.0.0.1`, and `::1`. |
 | `UD_API_KEY` | unset | Optional Resolution API key. Not logged. |
 | `AI4_FETCH_PIN_LOG` | off | Set to `1` only for debug pin lines on stderr. Any other set value is invalid. |
 | `AI4_BUILD_VERSION` | `0.1.0` | Build version reported by `/healthz` |
@@ -55,7 +55,7 @@ Both stay available when verification slots are full.
 
 Only `/verify/{name}` takes a slot. The cap defaults to 20. There is no queue. The next verification after the cap returns HTTP 429 and `Retry-After`. `/healthz` and `/readyz` do not take a slot.
 
-Each verification also has a wall-clock budget, default 75 seconds. That budget is separate from the per-hop manifest timeout. When the budget expires, leftover network work is aborted and the HTTP result is the existing protocol status `unavailable` with HTTP 422. If the read has not finished, owner, namehash, and manifest fields are null. The JSON does not include a stack trace, a timeout class name, or a new status word.
+Each verification also has a wall-clock budget, default 75 seconds. That budget is separate from the per-hop manifest timeout. When the budget expires, leftover network work is aborted and the HTTP result is the existing protocol status `unavailable` with HTTP 422. The HTTP 422 can be sent at the budget. The concurrency slot stays occupied until that verification task settles, so timed-out work cannot accumulate past the cap. If the read has not finished, owner, namehash, and manifest fields are null. The JSON does not include a stack trace, a timeout class name, or a new status word.
 
 The per-hop manifest timeout stays 12 seconds. Pinning, digest checks, and owner binding are unchanged.
 
@@ -72,7 +72,7 @@ Two limits stack:
 1. The process cap above, which returns 429 and `Retry-After: 1` with no queue.
 2. The example proxy, which allows 10 requests per minute per client IP, burst 5, and 8 concurrent connections per IP. Over the limit, the example returns 429 and `Retry-After: 60`.
 
-`/healthz` and `/readyz` in the example are not on that public counter, so a probe does not consume the name-verification budget. Direct loopback checks also skip the proxy counter. The proxy allows GET, HEAD, and OPTIONS, rejects other methods, and rejects request bodies. `proxy_connect_timeout` is 5 seconds. `proxy_read_timeout` and `proxy_send_timeout` are 90 seconds, which is longer than the 75 second verification budget. The example does not enable a proxy cache.
+`/healthz` and `/readyz` in the example are not on that public counter, so a probe does not consume the name-verification budget. They have a separate connection cap of 32 per client address. Direct loopback checks also skip the proxy counter. The proxy allows GET, HEAD, and OPTIONS, rejects other methods, and rejects request bodies. Port 80 redirects to `https://` plus the configured server name, and it rejects a different Host. `X-Forwarded-For` is the immediate client address. `proxy_connect_timeout` is 5 seconds. `proxy_read_timeout` and `proxy_send_timeout` are 90 seconds, which is longer than the 75 second verification budget. The example does not enable a proxy cache.
 
 ## Logging
 
@@ -88,7 +88,7 @@ Not logged by default: API keys, RPC URLs, query secrets, `Authorization`, the m
 
 ## Graceful shutdown
 
-On `SIGTERM` or `SIGINT` the process stops taking new verification work, `/readyz` returns 503, and in-flight verification may finish until the verification budget elapses. The example unit uses `TimeoutStopSec=90` and `KillSignal=SIGTERM`. After the grace period the process exits. `/healthz` can still report liveness during drain.
+On `SIGTERM` or `SIGINT` the process stops taking new verification work, `/readyz` returns 503, and in-flight verification may finish until the verification budget elapses. The example unit uses `TimeoutStopSec=90` and `KillSignal=SIGTERM`. A clean stop exits 0. If shutdown fails, the process logs a `shutdown_error` line and exits nonzero. A second signal during drain exits nonzero immediately. `/healthz` can still report liveness during the first-signal drain.
 
 ## Security boundary
 
