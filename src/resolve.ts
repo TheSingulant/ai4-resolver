@@ -5,6 +5,7 @@
 
 import { getAddress } from "ethers";
 import { parseAgentPointer, readIdentityOnChain, resolveIdentityFromReads } from "./erc8004.js";
+import { inspectProofDeclaration, verifyProofDeclaration } from "./manifest.js";
 import { normalizeProfile } from "./normalize.js";
 import type { AgentPointer, AgentProfile, ChainIdentityRead, SimulatedFixture, UnsResolution } from "./types.js";
 import { checksumOrNull, normalizeAi4Name, readUns, unsNamehash, ZERO_ADDRESS } from "./uns.js";
@@ -19,11 +20,32 @@ export class ResolveError extends Error {
   }
 }
 
+function applyProofManifestResult(profile: AgentProfile, result: Awaited<ReturnType<typeof verifyProofDeclaration>>): AgentProfile {
+  profile.trust.proof_manifest = {
+    status: result.status,
+    uri: result.uri,
+    final_url: result.final_url,
+    declared_sha256: result.declared_sha256,
+    computed_sha256: result.computed_sha256,
+    schema_version: result.manifest?.schema_version ?? null,
+    subject_name: result.manifest?.subject.name ?? null,
+    domain_binding: profile.trust.proof_manifest.domain_binding,
+    notes: result.notes,
+  };
+  if ((result.status === "conflict" || result.status === "unsupported") && profile.status.overall === "complete") {
+    profile.status.overall = "partial";
+    profile.status.notes.push("Proof manifest conflict prevents complete status.");
+  }
+  return profile;
+}
+
 export interface ResolveOptions {
   fixture?: SimulatedFixture;
   rpcUrl?: string | null;
   udApiKey?: string | null;
   fetchImpl?: typeof fetch;
+  /** Replaces only the manifest HTTP exchange after URL and DNS policy. Omitted uses the pinned client. */
+  manifestFetchImpl?: typeof fetch;
   rpcUrls?: Record<string, string>;
   unsReader?: (name: string) => Promise<UnsResolution>;
   identityReader?: (pointer: AgentPointer) => Promise<ChainIdentityRead>;
@@ -191,7 +213,8 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
     }
     const chain = parsed.ok ? chainFromFixture(options.fixture) : null;
     const identity = resolveIdentityFromReads(uns.owner, parsed, chain);
-    return normalizeProfile({ uns, identity, simulation: true });
+    const profile = normalizeProfile({ uns, identity, simulation: true });
+    return applyProofManifestResult(profile, inspectProofDeclaration(normalized, uns.records));
   }
 
   const uns = options.unsReader
@@ -218,8 +241,14 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
         })
     : null;
   const identity = resolveIdentityFromReads(uns.owner, parsed, chain);
-  return normalizeProfile({ uns, identity, simulation: false });
+  const profile = normalizeProfile({ uns, identity, simulation: false });
+  // Proof manifests use the pinned HTTPS client unless manifestFetchImpl is set.
+  // options.fetchImpl stays on UNS and ERC-8004 reads and is not forwarded here.
+  const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.manifestFetchImpl, { owner: uns.owner });
+  return applyProofManifestResult(profile, proofManifest);
 }
 
 export { parseAgentPointer, PHASE_2A_BINDING_RULE } from "./erc8004.js";
 export { normalizeAi4Name, PROBE_KEYS, PROXY_READER, UNS_REGISTRY } from "./uns.js";
+
+export { AI4_PROOF_RECORD, AI4_PROOF_SHA256_RECORD, inspectProofDeclaration, verifyProofDeclaration } from "./manifest.js";

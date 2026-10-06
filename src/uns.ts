@@ -49,6 +49,8 @@ export const PROBE_KEYS = [
   "agent.endpoint.a2a",
   "agent.endpoint.web",
   "agent.endpoint.proof",
+  "ai4.proof",
+  "ai4.proof.sha256",
   "agent.endpoint.authority",
   "agent-endpoint[mcp]",
   "agent-endpoint[a2a]",
