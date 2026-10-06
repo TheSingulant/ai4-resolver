@@ -125,6 +125,7 @@ export async function verifyProofDeclaration(
     ca?: tls.ConnectionOptions["ca"];
     timeoutMs?: number;
     onPin?: (event: PinEvent) => void;
+    signal?: AbortSignal;
   } = {},
 ): Promise<ProofDeclarationResult> {
   const normalized = normalizeAi4Name(name);
@@ -143,6 +144,7 @@ export async function verifyProofDeclaration(
       ca: context.ca,
       timeoutMs: context.timeoutMs,
       onPin: context.onPin,
+      signal: context.signal,
     });
     response = safe.response;
     bytes = safe.bytes;

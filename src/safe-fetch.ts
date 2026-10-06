@@ -5,6 +5,7 @@ import { isIP } from "node:net";
 import { Readable } from "node:stream";
 import tls from "node:tls";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
+import { attemptSignal } from "./deadline.js";
 
 export const DEFAULT_MAX_MANIFEST_BYTES = 256 * 1024;
 export const DEFAULT_MAX_REDIRECTS = 5;
@@ -25,6 +26,8 @@ export interface SafeFetchOptions {
   maxBytes?: number;
   maxRedirects?: number;
   timeoutMs?: number;
+  /** Stops the attempt early. The per-hop timeout still applies. Address selection is unchanged. */
+  signal?: AbortSignal;
   dnsLookup?: typeof lookup;
   connect?: PinnedTlsConnect;
   ca?: tls.ConnectionOptions["ca"];
@@ -509,12 +512,14 @@ export async function safeFetchJsonBytes(
   let current = rawUrl;
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    if (options.signal?.aborted) throw new Error("manifest_timeout");
     const pinned = await pinHttpsUrl(current, dnsLookup);
+    if (options.signal?.aborted) throw new Error("manifest_timeout");
     tracePin(
       { hop, hostname: pinned.hostname, address: pinned.address, family: pinned.family },
       options.onPin,
     );
-    const signal = AbortSignal.timeout(timeoutMs);
+    const signal = attemptSignal(timeoutMs, options.signal);
     const result = fetchImpl
       ? await fetchHop(pinned.url, fetchImpl, signal)
       : await pinnedHop(pinned, { connect, ca: options.ca, signal, timeoutMs });

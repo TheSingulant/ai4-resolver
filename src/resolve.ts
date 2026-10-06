@@ -39,6 +39,10 @@ function applyProofManifestResult(profile: AgentProfile, result: Awaited<ReturnT
   return profile;
 }
 
+export interface ReaderContext {
+  signal?: AbortSignal;
+}
+
 export interface ResolveOptions {
   fixture?: SimulatedFixture;
   rpcUrl?: string | null;
@@ -47,8 +51,16 @@ export interface ResolveOptions {
   /** Replaces only the manifest HTTP exchange after URL and DNS policy. Omitted uses the pinned client. */
   manifestFetchImpl?: typeof fetch;
   rpcUrls?: Record<string, string>;
-  unsReader?: (name: string) => Promise<UnsResolution>;
-  identityReader?: (pointer: AgentPointer) => Promise<ChainIdentityRead>;
+  unsReader?: (name: string, context?: ReaderContext) => Promise<UnsResolution>;
+  identityReader?: (pointer: AgentPointer, context?: ReaderContext) => Promise<ChainIdentityRead>;
+  /** Stops leftover resolution work. It does not add a proof status. */
+  signal?: AbortSignal;
+}
+
+function ensureBudget(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new ResolveError("verify_budget", "Verification exceeded its time budget.");
+  }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -192,6 +204,7 @@ function chainFromFixture(fixture: SimulatedFixture): ChainIdentityRead {
 }
 
 export async function resolveAgent(name: string, options: ResolveOptions = {}): Promise<AgentProfile> {
+  ensureBudget(options.signal);
   const normalized = normalizeAi4Name(name);
   if (options.fixture) {
     if (normalizeAi4Name(options.fixture.name) !== normalized) {
@@ -218,12 +231,14 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
   }
 
   const uns = options.unsReader
-    ? await options.unsReader(normalized)
+    ? await options.unsReader(normalized, { signal: options.signal })
     : await readUns(normalized, {
         rpcUrl: options.rpcUrl,
         udApiKey: options.udApiKey,
         fetchImpl: options.fetchImpl,
+        signal: options.signal,
       });
+  ensureBudget(options.signal);
   if (uns.name !== normalized) {
     throw new ResolveError("name_mismatch", "UNS reader returned a different name");
   }
@@ -233,18 +248,23 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
   const parsed = parseAgentPointer(uns.records);
   const chain = parsed.ok
     ? options.identityReader
-      ? await options.identityReader(parsed.pointer)
+      ? await options.identityReader(parsed.pointer, { signal: options.signal })
       : await readIdentityOnChain(parsed.pointer, {
           polygonRpcUrl: options.rpcUrl,
           rpcUrls: options.rpcUrls,
           fetchImpl: options.fetchImpl,
+          signal: options.signal,
         })
     : null;
+  ensureBudget(options.signal);
   const identity = resolveIdentityFromReads(uns.owner, parsed, chain);
   const profile = normalizeProfile({ uns, identity, simulation: false });
   // Proof manifests use the pinned HTTPS client unless manifestFetchImpl is set.
   // options.fetchImpl stays on UNS and ERC-8004 reads and is not forwarded here.
-  const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.manifestFetchImpl, { owner: uns.owner });
+  const proofManifest = await verifyProofDeclaration(normalized, uns.records, options.manifestFetchImpl, {
+    owner: uns.owner,
+    signal: options.signal,
+  });
   return applyProofManifestResult(profile, proofManifest);
 }
 
