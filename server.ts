@@ -1,14 +1,39 @@
 #!/usr/bin/env node
 import { createVerificationServer } from "./src/api.js";
+import { loadVerifierConfig } from "./src/runtime-config.js";
+import { installGracefulShutdown } from "./src/shutdown.js";
 
-const port = Number(process.env.PORT ?? "8787");
-const host = process.env.HOST ?? "127.0.0.1";
+const loaded = loadVerifierConfig(process.env);
 
-const server = createVerificationServer({
-  rpcUrl: process.env.POLYGON_RPC_URL ?? null,
-  udApiKey: process.env.UD_API_KEY ?? null,
+if (!loaded.bindable) {
+  process.stderr.write(`ai4-verifier config invalid: ${loaded.errors.join(", ")}\n`);
+  process.exit(1);
+}
+
+if (!loaded.ok) {
+  process.stderr.write(`ai4-verifier config invalid: ${loaded.errors.join(", ")}\n`);
+}
+
+const server = createVerificationServer(
+  {
+    rpcUrl: loaded.rpcUrl,
+    udApiKey: loaded.udApiKey,
+  },
+  loaded.runtime,
+);
+
+installGracefulShutdown(server, {
+  graceMs: loaded.runtime.maxVerifyMs,
+  version: loaded.runtime.versionHeader,
 });
 
-server.listen(port, host, () => {
-  process.stdout.write(`AI4 domain verifier listening on http://${host}:${port}\n`);
+server.listen(loaded.port, loaded.host, () => {
+  const line = {
+    timestamp: new Date().toISOString(),
+    event: "listen",
+    host: loaded.host,
+    port: loaded.port,
+    version: loaded.runtime.versionHeader,
+  };
+  process.stdout.write(`${JSON.stringify(line)}\n`);
 });

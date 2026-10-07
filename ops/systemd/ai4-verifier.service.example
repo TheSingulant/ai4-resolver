@@ -1,0 +1,25 @@
+# Example systemd unit for the AI4 verifier.
+# Documentation only. Replace the user, group, paths, and EnvironmentFile.
+# Do not put secrets in this unit. The process is not root.
+
+[Unit]
+Description=AI4 domain verifier
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ai4-verifier
+Group=ai4-verifier
+WorkingDirectory=/opt/ai4-resolver/current
+EnvironmentFile=/etc/ai4-verifier/ai4-verifier.env
+ExecStart=/usr/bin/node dist/server.js
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=90
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

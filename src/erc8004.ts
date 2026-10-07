@@ -3,7 +3,9 @@
  * Read-only. Does not call register, setAgentURI, or setAgentWallet.
  */
 
-import { FetchRequest, Interface, JsonRpcProvider, getAddress } from "ethers";
+import { Interface, getAddress } from "ethers";
+import { attemptSignal } from "./deadline.js";
+import { openJsonRpcProvider } from "./rpc-transport.js";
 import type {
   AgentPointer,
   BindingStatus,
@@ -365,6 +367,7 @@ const MAX_REGISTRATION_BYTES = 512_000;
 export async function fetchRegistrationDocument(
   uri: string,
   fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   const trimmed = uri.trim();
   if (trimmed.startsWith("data:")) return parseDataUri(trimmed);
@@ -379,7 +382,7 @@ export async function fetchRegistrationDocument(
   const response = await fetchImpl(url, {
     headers: { accept: "application/json" },
     redirect: "follow",
-    signal: AbortSignal.timeout(12_000),
+    signal: attemptSignal(12_000, signal),
   });
   if (!response.ok) throw new Error(`registration fetch HTTP ${response.status}`);
   if (!response.url.startsWith("https://")) throw new Error("registration fetch did not stay on https");
@@ -419,7 +422,12 @@ function ipfsToGateway(uri: string): string {
 
 export async function readIdentityOnChain(
   pointer: AgentPointer,
-  options: { polygonRpcUrl?: string | null; rpcUrls?: Record<string, string>; fetchImpl?: typeof fetch } = {},
+  options: {
+    polygonRpcUrl?: string | null;
+    rpcUrls?: Record<string, string>;
+    fetchImpl?: typeof fetch;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<ChainIdentityRead> {
   const notes: string[] = [];
   const rpcUrl = rpcUrlForChain(pointer.chainId, options);
@@ -438,9 +446,8 @@ export async function readIdentityOnChain(
       ? "env"
       : `public:${rpcUrl}`;
   notes.push(`Identity registry read via ${rpcLabel} on eip155:${pointer.chainId}.`);
-  const request = new FetchRequest(rpcUrl);
-  request.timeout = 12_000;
-  const provider = new JsonRpcProvider(request, Number(pointer.chainId), { staticNetwork: true });
+  if (options.signal?.aborted) throw new Error("verification budget exceeded");
+  const { provider, stop } = openJsonRpcProvider(rpcUrl, Number(pointer.chainId), options.signal);
   try {
     const code = await provider.getCode(pointer.registry);
     if (!code || code === "0x") {
@@ -462,6 +469,7 @@ export async function readIdentityOnChain(
       });
       nftOwner = getAddress(identityInterface.decodeFunctionResult("ownerOf", raw)[0] as string);
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       const detail = scrubRpc(error instanceof Error ? error.message : String(error), rpcUrl);
       return {
         agentUri: null,
@@ -490,6 +498,7 @@ export async function readIdentityOnChain(
       });
       agentUri = String(identityInterface.decodeFunctionResult("tokenURI", raw)[0]);
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       const detail = scrubRpc(error instanceof Error ? error.message : String(error), rpcUrl);
       return {
         agentUri: null,
@@ -510,6 +519,7 @@ export async function readIdentityOnChain(
       agentWallet = decoded === ZERO_ADDRESS ? null : decoded;
       if (!agentWallet) notes.push("getAgentWallet returned the zero address.");
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       const detail = scrubRpc(error instanceof Error ? error.message : String(error), rpcUrl);
       notes.push(`getAgentWallet failed (${detail}). agent_wallet left unavailable.`);
     }
@@ -525,8 +535,10 @@ export async function readIdentityOnChain(
     }
     let registration: unknown;
     try {
-      registration = await fetchRegistrationDocument(agentUri, options.fetchImpl ?? fetch);
+      if (options.signal?.aborted) throw new Error("verification budget exceeded");
+      registration = await fetchRegistrationDocument(agentUri, options.fetchImpl ?? fetch, options.signal);
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       const detail = error instanceof Error ? error.message : String(error);
       return {
         agentUri,
@@ -539,7 +551,7 @@ export async function readIdentityOnChain(
     }
     return { agentUri, nftOwner, agentWallet, registration, notes, error: null };
   } finally {
-    provider.destroy();
+    stop();
   }
 }
 

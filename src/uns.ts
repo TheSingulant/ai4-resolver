@@ -4,7 +4,9 @@
  * Resolution HTTP API is used only when UD_API_KEY is supplied by the caller.
  */
 
-import { FetchRequest, Interface, JsonRpcProvider, getAddress, namehash } from "ethers";
+import { Interface, getAddress, namehash } from "ethers";
+import { attemptSignal } from "./deadline.js";
+import { openJsonRpcProvider } from "./rpc-transport.js";
 import type { UnsResolution } from "./types.js";
 
 export const POLYGON_CHAIN_REF = "137";
@@ -152,10 +154,10 @@ async function getDataAt(
   rpcUrl: string,
   tokenId: bigint,
   keys: readonly string[],
+  signal?: AbortSignal,
 ): Promise<{ resolver: string; owner: string; values: string[] }> {
-  const request = new FetchRequest(rpcUrl);
-  request.timeout = 12_000;
-  const provider = new JsonRpcProvider(request, 137, { staticNetwork: true });
+  if (signal?.aborted) throw new UnsError("verification budget exceeded");
+  const { provider, stop } = openJsonRpcProvider(rpcUrl, 137, signal);
   try {
     const data = proxyReaderInterface.encodeFunctionData("getData", [keys, tokenId]);
     const raw = await provider.call({ to: PROXY_READER, data });
@@ -165,13 +167,13 @@ async function getDataAt(
     const values = (decoded[2] as string[]).map((value) => String(value));
     return { resolver, owner, values };
   } finally {
-    provider.destroy();
+    stop();
   }
 }
 
 export async function readUnsOnChain(
   name: string,
-  options: { rpcUrl?: string | null } = {},
+  options: { rpcUrl?: string | null; signal?: AbortSignal } = {},
 ): Promise<UnsResolution> {
   const normalized = normalizeAi4Name(name);
   const { decimal } = unsNamehash(normalized);
@@ -180,8 +182,9 @@ export async function readUnsOnChain(
   const urls = fromEnv && options.rpcUrl ? [options.rpcUrl] : [...PUBLIC_POLYGON_RPCS];
   const errors: string[] = [];
   for (const url of urls) {
+    if (options.signal?.aborted) throw new UnsError("verification budget exceeded");
     try {
-      const result = await getDataAt(url, tokenId, PROBE_KEYS);
+      const result = await getDataAt(url, tokenId, PROBE_KEYS, options.signal);
       return parseGetDataResult(
         normalized,
         PROBE_KEYS,
@@ -191,6 +194,7 @@ export async function readUnsOnChain(
         rpcSourceLabel(url, fromEnv),
       );
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       const message = error instanceof Error ? error.message : String(error);
       const redacted = fromEnv ? message.split(url).join("POLYGON_RPC_URL") : message;
       errors.push(`${fromEnv ? "POLYGON_RPC_URL" : url}: ${redacted.slice(0, 300)}`);
@@ -312,8 +316,13 @@ function recordMap(value: unknown): Record<string, string> {
   return records;
 }
 
-async function readJson(url: string, init: RequestInit, fetchImpl: typeof fetch): Promise<unknown> {
-  const response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(12_000) });
+async function readJson(
+  url: string,
+  init: RequestInit,
+  fetchImpl: typeof fetch,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const response = await fetchImpl(url, { ...init, signal: attemptSignal(12_000, signal) });
   if (!response.ok) {
     throw new UnsError(`${url} returned HTTP ${response.status}`);
   }
@@ -324,12 +333,14 @@ export async function readUnsViaResolutionApi(
   name: string,
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<UnsResolution> {
   const normalized = normalizeAi4Name(name);
   const body = await readJson(
     `https://api.unstoppabledomains.com/resolve/domains/${encodeURIComponent(normalized)}`,
     { headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" } },
     fetchImpl,
+    signal,
   );
   return parseResolutionApiBody(normalized, body);
 }
@@ -337,12 +348,14 @@ export async function readUnsViaResolutionApi(
 export async function readUnsViaProfileApi(
   name: string,
   fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<UnsResolution> {
   const normalized = normalizeAi4Name(name);
   const body = await readJson(
     `https://api.unstoppabledomains.com/profile/public/${encodeURIComponent(normalized)}`,
     { headers: { accept: "application/json" } },
     fetchImpl,
+    signal,
   );
   return parseProfileApiBody(normalized, body);
 }
@@ -353,29 +366,34 @@ export async function readUnsViaProfileApi(
  */
 export async function readUns(
   name: string,
-  options: { rpcUrl?: string | null; udApiKey?: string | null; fetchImpl?: typeof fetch } = {},
+  options: { rpcUrl?: string | null; udApiKey?: string | null; fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<UnsResolution> {
   const errors: string[] = [];
   try {
-    return await readUnsOnChain(name, { rpcUrl: options.rpcUrl });
+    return await readUnsOnChain(name, { rpcUrl: options.rpcUrl, signal: options.signal });
   } catch (error) {
+    if (options.signal?.aborted) throw error;
     errors.push(error instanceof Error ? error.message : String(error));
   }
   const fetchImpl = options.fetchImpl ?? fetch;
   if (options.udApiKey) {
+    if (options.signal?.aborted) throw new UnsError("verification budget exceeded");
     try {
-      const viaApi = await readUnsViaResolutionApi(name, options.udApiKey, fetchImpl);
+      const viaApi = await readUnsViaResolutionApi(name, options.udApiKey, fetchImpl, options.signal);
       viaApi.notes = [...viaApi.notes, `On-chain read failed first: ${errors.join(" | ")}`];
       return viaApi;
     } catch (error) {
+      if (options.signal?.aborted) throw error;
       errors.push(error instanceof Error ? error.message : String(error));
     }
   }
+  if (options.signal?.aborted) throw new UnsError("verification budget exceeded");
   try {
-    const viaProfile = await readUnsViaProfileApi(name, fetchImpl);
+    const viaProfile = await readUnsViaProfileApi(name, fetchImpl, options.signal);
     viaProfile.notes = [...viaProfile.notes, `On-chain read failed first: ${errors.join(" | ")}`];
     return viaProfile;
   } catch (error) {
+    if (options.signal?.aborted) throw error;
     errors.push(error instanceof Error ? error.message : String(error));
   }
   throw new UnsError(errors.join(" | "));

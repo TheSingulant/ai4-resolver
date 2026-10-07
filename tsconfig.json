@@ -11,5 +11,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]
   },
-  "include": ["src/**/*.ts", "cli.ts", "tests/**/*.ts", "verify/**/*.ts"]
+  "include": ["src/**/*.ts", "cli.ts", "server.ts", "tests/**/*.ts", "verify/**/*.ts"]
 }

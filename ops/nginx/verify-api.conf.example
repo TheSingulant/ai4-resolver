@@ -1,0 +1,121 @@
+# Example edge proxy for the AI4 verifier.
+# Documentation only. This file is not installed, and it contains no real certificates.
+# Put the zone lines in the http context. Replace every placeholder before use.
+# The application stays on 127.0.0.1:8787. This proxy is the public TLS edge.
+# No proxy_cache_path is defined. proxy_cache off leaves responses uncached.
+
+limit_req_zone $binary_remote_addr zone=ai4_verify_per_ip:10m rate=10r/m;
+limit_conn_zone $binary_remote_addr zone=ai4_verify_conn:10m;
+limit_conn_zone $binary_remote_addr zone=ai4_health_conn:1m;
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name verify.example.invalid;
+    # Redirect uses the configured server name, not the client Host header.
+    if ($host != $server_name) {
+        return 400;
+    }
+    return 301 https://$server_name$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    # Older nginx: listen 443 ssl http2;
+    server_name verify.example.invalid;
+
+    ssl_certificate     /etc/nginx/certs/fullchain.pem.placeholder;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem.placeholder;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" always;
+
+    # Reject request bodies. Verification uses GET, HEAD, and OPTIONS only.
+    client_max_body_size 1;
+    client_body_timeout 5s;
+
+    location = /healthz {
+        limit_conn ai4_health_conn 32;
+        limit_conn_status 429;
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_cache off;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 90s;
+        proxy_send_timeout 90s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+    }
+
+    location = /readyz {
+        limit_conn ai4_health_conn 32;
+        limit_conn_status 429;
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_cache off;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 90s;
+        proxy_send_timeout 90s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+    }
+
+    location / {
+        # 10 requests per minute per IP, with a short burst, then 429.
+        limit_req zone=ai4_verify_per_ip burst=5 nodelay;
+        limit_req_status 429;
+        limit_conn ai4_verify_conn 8;
+        limit_conn_status 429;
+
+        if ($request_method !~ ^(GET|HEAD|OPTIONS)$) {
+            return 405;
+        }
+        if ($content_length ~ "^[1-9]") {
+            return 413;
+        }
+
+        proxy_pass http://127.0.0.1:8787;
+        proxy_http_version 1.1;
+        proxy_cache off;
+        proxy_buffering off;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 90s;
+        proxy_send_timeout 90s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header Authorization "";
+        proxy_set_header Cookie "";
+
+        error_page 429 @rate_limited;
+    }
+
+    location @rate_limited {
+        default_type application/json;
+        add_header Retry-After "60" always;
+        add_header Content-Type "application/json; charset=utf-8" always;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        return 429 '{"error":"rate_limited"}';
+    }
+}
