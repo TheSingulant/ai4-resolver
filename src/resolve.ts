@@ -56,7 +56,7 @@ export interface ResolveOptions {
   identityReader?: (pointer: AgentPointer, context?: ReaderContext) => Promise<ChainIdentityRead>;
   /** Stops leftover resolution work. It does not add a proof status. */
   signal?: AbortSignal;
-  /** Manifest hostname lookup. Omitted uses one abortable resolver per hop. */
+  /** Hostname lookup for the pinned client (proof manifest and ERC-8004 registration). Omitted uses one abortable resolver per hop. */
   dnsLookup?: typeof lookup;
 }
 
@@ -257,6 +257,7 @@ export async function resolveAgent(name: string, options: ResolveOptions = {}): 
           rpcUrls: options.rpcUrls,
           fetchImpl: options.fetchImpl,
           signal: options.signal,
+          dnsLookup: options.dnsLookup,
         })
     : null;
   ensureBudget(options.signal);

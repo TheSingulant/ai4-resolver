@@ -33,6 +33,8 @@ export interface SafeFetchOptions {
   connect?: PinnedTlsConnect;
   ca?: tls.ConnectionOptions["ca"];
   onPin?: (event: PinEvent) => void;
+  /** Media types accepted on a 2xx body. Defaults to JSON (`application/json` or `+json`). */
+  acceptMediaType?: (contentType: string | null) => boolean;
 }
 
 function parseIpv4(value: string): number[] | null {
@@ -276,7 +278,7 @@ async function readLimited(response: Response, maxBytes: number): Promise<Uint8A
   return out;
 }
 
-function isJsonMediaType(value: string | null): boolean {
+export function isJsonMediaType(value: string | null): boolean {
   if (!value) return false;
   const mediaType = value.split(";", 1)[0].trim().toLowerCase();
   return mediaType === "application/json" || mediaType.endsWith("+json");
@@ -515,6 +517,7 @@ export async function safeFetchJsonBytes(
   const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const dnsLookup = options.dnsLookup ?? defaultManifestLookup(options.signal);
   const connect = options.connect ?? tls.connect;
+  const acceptMediaType = options.acceptMediaType ?? isJsonMediaType;
   let current = rawUrl;
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
@@ -541,7 +544,7 @@ export async function safeFetchJsonBytes(
       }
 
       const ok = result.status >= 200 && result.status < 300;
-      if (ok && !isJsonMediaType(result.headers.get("content-type"))) {
+      if (ok && !acceptMediaType(result.headers.get("content-type"))) {
         result.cancel();
         throw new Error("manifest_content_type_rejected");
       }
