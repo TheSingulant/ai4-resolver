@@ -4,7 +4,8 @@
  * No signatures and no record writes.
  */
 
-import { FetchRequest, Interface, JsonRpcProvider } from "ethers";
+import { Interface } from "ethers";
+import { openJsonRpcProvider } from "../src/rpc-transport.js";
 import { ResolveError, resolveAgent } from "../src/resolve.js";
 import {
   PROXY_READER,
@@ -31,16 +32,20 @@ export class LookupError extends Error {
   }
 }
 
-async function readProofKeys(name: string, rpcUrl: string | null): Promise<Record<string, string>> {
+/** Preview-only proof key read. Uses the same hardened JSON-RPC transport as the verifier. */
+export async function readProofKeys(
+  name: string,
+  rpcUrl: string | null,
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
   const tokenId = BigInt(unsNamehash(name).decimal);
   const iface = new Interface(PROOF_READER_ABI);
   const data = iface.encodeFunctionData("getData", [PROOF_KEYS, tokenId]);
   const urls = rpcUrl ? [rpcUrl] : [...PUBLIC_POLYGON_RPCS];
   const errors: string[] = [];
   for (const url of urls) {
-    const request = new FetchRequest(url);
-    request.timeout = 12_000;
-    const provider = new JsonRpcProvider(request, 137, { staticNetwork: true });
+    if (signal?.aborted) break;
+    const { provider, stop } = openJsonRpcProvider(url, 137, signal);
     try {
       const raw = await provider.call({ to: PROXY_READER, data });
       const decoded = iface.decodeFunctionResult("getData", raw);
@@ -50,7 +55,7 @@ async function readProofKeys(name: string, rpcUrl: string | null): Promise<Recor
       const message = error instanceof Error ? error.message : String(error);
       errors.push((rpcUrl ? message.split(url).join("POLYGON_RPC_URL") : message).slice(0, 180));
     } finally {
-      provider.destroy();
+      stop();
     }
   }
   throw new LookupError("transport", `Proof record read failed. ${errors.join(" | ")}`);

@@ -301,21 +301,18 @@ describe("registration fetch", () => {
     await expect(fetchRegistrationDocument("file:///tmp/agent.json")).rejects.toThrow(/scheme/);
   });
 
-  it("fail closed when the https body is not JSON or the final URL leaves https", async () => {
-    const html = async (url: string) =>
-      ({
-        ok: true,
-        url,
-        arrayBuffer: async () => new TextEncoder().encode("<html>nope</html>").buffer,
-      }) as Response;
-    const notJson = (async () => html("https://architect.ai4.example/registration.json")) as typeof fetch;
-    await expect(fetchRegistrationDocument("https://architect.ai4.example/registration.json", notJson)).rejects.toThrow(
-      /not JSON/,
-    );
-    const downgraded = (async () => html("http://architect.ai4.example/registration.json")) as typeof fetch;
-    await expect(fetchRegistrationDocument("https://architect.ai4.example/registration.json", downgraded)).rejects.toThrow(
-      /stay on https/,
-    );
+  it("fail closed when the https body is not JSON or a redirect leaves https", async () => {
+    const publicDns = (async () => [{ address: "93.184.216.34", family: 4 }]) as unknown as typeof import("node:dns/promises").lookup;
+    const notJson = (async () =>
+      new Response("not json at all", { status: 200, headers: { "content-type": "text/plain" } })) as typeof fetch;
+    await expect(
+      fetchRegistrationDocument("https://architect.ai4.example/registration.json", { fetchImpl: notJson, dnsLookup: publicDns }),
+    ).rejects.toThrow(/not JSON/);
+    const downgraded = (async () =>
+      new Response(null, { status: 302, headers: { location: "http://architect.ai4.example/registration.json" } })) as typeof fetch;
+    await expect(
+      fetchRegistrationDocument("https://architect.ai4.example/registration.json", { fetchImpl: downgraded, dnsLookup: publicDns }),
+    ).rejects.toThrow("registration_url_rejected");
   });
 });
 

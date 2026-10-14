@@ -33,6 +33,13 @@ export interface SafeFetchOptions {
   connect?: PinnedTlsConnect;
   ca?: tls.ConnectionOptions["ca"];
   onPin?: (event: PinEvent) => void;
+  /** Media types accepted on a 2xx body. Defaults to JSON (`application/json` or `+json`). */
+  acceptMediaType?: (contentType: string | null) => boolean;
+  /**
+   * Extra request headers for the first hop only. Never sent on a redirect hop, so a
+   * credential cannot follow a Location to another origin. Host is always derived.
+   */
+  initialHeaders?: Record<string, string>;
 }
 
 function parseIpv4(value: string): number[] | null {
@@ -276,7 +283,7 @@ async function readLimited(response: Response, maxBytes: number): Promise<Uint8A
   return out;
 }
 
-function isJsonMediaType(value: string | null): boolean {
+export function isJsonMediaType(value: string | null): boolean {
   if (!value) return false;
   const mediaType = value.split(";", 1)[0].trim().toLowerCase();
   return mediaType === "application/json" || mediaType.endsWith("+json");
@@ -359,7 +366,13 @@ function transportError(error: unknown, signal: AbortSignal): Error {
 
 function pinnedHop(
   target: PinnedTarget,
-  options: { connect: PinnedTlsConnect; ca?: tls.ConnectionOptions["ca"]; signal: AbortSignal; timeoutMs: number },
+  options: {
+    connect: PinnedTlsConnect;
+    ca?: tls.ConnectionOptions["ca"];
+    signal: AbortSignal;
+    timeoutMs: number;
+    extraHeaders?: Record<string, string>;
+  },
 ): Promise<Hop> {
   return new Promise((resolve, reject) => {
     const agent = new https.Agent({ keepAlive: false, maxSockets: 1, maxFreeSockets: 0 });
@@ -410,6 +423,7 @@ function pinnedHop(
         servername: target.servername,
         path: target.path || "/",
         headers: {
+          ...withoutHost(options.extraHeaders),
           host: target.hostHeader,
           "user-agent": "ai4-resolver/0.1",
           accept: "application/json",
@@ -467,11 +481,24 @@ function pinnedHop(
   });
 }
 
-async function fetchHop(url: URL, fetchImpl: typeof fetch, signal: AbortSignal): Promise<Hop> {
+function withoutHost(headers?: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers ?? {})) {
+    if (key.toLowerCase() !== "host") out[key.toLowerCase()] = value;
+  }
+  return out;
+}
+
+async function fetchHop(
+  url: URL,
+  fetchImpl: typeof fetch,
+  signal: AbortSignal,
+  extraHeaders?: Record<string, string>,
+): Promise<Hop> {
   let response: Response;
   try {
     response = await fetchImpl(url.toString(), {
-      headers: { accept: "application/json" },
+      headers: { ...withoutHost(extraHeaders), accept: "application/json" },
       redirect: "manual",
       signal,
     });
@@ -515,6 +542,7 @@ export async function safeFetchJsonBytes(
   const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const dnsLookup = options.dnsLookup ?? defaultManifestLookup(options.signal);
   const connect = options.connect ?? tls.connect;
+  const acceptMediaType = options.acceptMediaType ?? isJsonMediaType;
   let current = rawUrl;
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
@@ -526,9 +554,10 @@ export async function safeFetchJsonBytes(
       options.onPin,
     );
     const signal = attemptSignal(timeoutMs, options.signal);
+    const extraHeaders = hop === 0 ? options.initialHeaders : undefined;
     const result = fetchImpl
-      ? await fetchHop(pinned.url, fetchImpl, signal)
-      : await pinnedHop(pinned, { connect, ca: options.ca, signal, timeoutMs });
+      ? await fetchHop(pinned.url, fetchImpl, signal, extraHeaders)
+      : await pinnedHop(pinned, { connect, ca: options.ca, signal, timeoutMs, extraHeaders });
 
     try {
       if (isRedirect(result.status)) {
@@ -541,7 +570,7 @@ export async function safeFetchJsonBytes(
       }
 
       const ok = result.status >= 200 && result.status < 300;
-      if (ok && !isJsonMediaType(result.headers.get("content-type"))) {
+      if (ok && !acceptMediaType(result.headers.get("content-type"))) {
         result.cancel();
         throw new Error("manifest_content_type_rejected");
       }

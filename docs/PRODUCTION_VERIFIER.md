@@ -160,7 +160,7 @@ A list of allowed hostnames is a weak egress control.
 - A poisoned resolver can hand out an address the name list cannot classify.
 - Metadata endpoints are IP addresses. A hostname list does not block them.
 - SNI and the Host header can name an allowed host while the TCP destination is somewhere else, if that client does not pin.
-- The manifest client pins one validated address per hop and does not look that hop up again. Polygon RPC, Unstoppable HTTP, and ERC-8004 registration fetches are separate clients. A hostname allowlist in front of those clients does not give them the manifest pin.
+- The manifest client pins one validated address per hop and does not look that hop up again. ERC-8004 registration fetches use the same pinned client. Polygon RPC uses the hardened JSON-RPC transport. Unstoppable API reads use the pinned client fixed to https://api.unstoppabledomains.com with redirects rejected and a 1 MiB cap. A hostname allowlist in front of those clients does not give them the manifest pin.
 - Allowing a public RPC hostname does not freeze the addresses that name uses.
 
 Use address policy on the host for those ranges, and keep the manifest pin described in `SECURITY.md`.

@@ -6,6 +6,7 @@
 import { Interface, getAddress } from "ethers";
 import { attemptSignal } from "./deadline.js";
 import { openJsonRpcProvider } from "./rpc-transport.js";
+import { isJsonMediaType, safeFetchJsonBytes, type SafeFetchOptions } from "./safe-fetch.js";
 import type {
   AgentPointer,
   BindingStatus,
@@ -364,10 +365,45 @@ export function validateRegistration(document: unknown, pointer: AgentPointer): 
 
 const MAX_REGISTRATION_BYTES = 512_000;
 
+export interface RegistrationFetchOptions {
+  /** Replaces only the HTTP exchange after URL, DNS, and IP policy. Tests only. */
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  /** Hostname lookup for the pinned client. Omitted uses one abortable resolver per hop. */
+  dnsLookup?: SafeFetchOptions["dnsLookup"];
+  connect?: SafeFetchOptions["connect"];
+  ca?: SafeFetchOptions["ca"];
+}
+
+/**
+ * Registration bodies must parse as JSON. IPFS gateways and static hosts often label
+ * JSON as text/plain or application/octet-stream, so those are accepted too. HTML and
+ * other types are rejected before the body is read.
+ */
+function registrationMediaType(value: string | null): boolean {
+  if (isJsonMediaType(value)) return true;
+  const mediaType = (value ?? "").split(";", 1)[0].trim().toLowerCase();
+  return mediaType === "text/plain" || mediaType === "application/octet-stream";
+}
+
+/** Maps pinned-client errors to registration codes. No addresses, hosts, or stack text. */
+function registrationTransportError(error: unknown): Error {
+  const message = error instanceof Error ? error.message : "";
+  if (/^manifest_[a-z_]+$/.test(message)) return new Error(message.replace(/^manifest_/, "registration_"));
+  return new Error("registration_transport_failed");
+}
+
+/**
+ * Retrieves an ERC-8004 registration document. `tokenURI` is untrusted.
+ * data: URIs are parsed locally. ipfs:// maps to a fixed public HTTPS gateway.
+ * Every network fetch goes through the pinned HTTPS client used for proof manifests:
+ * HTTPS only, no userinfo, private and special-use addresses rejected, one validated
+ * address per hop, original hostname for SNI, certificate and Host, redirects capped
+ * and each hop revalidated, body size capped, abort and per-hop timeout applied.
+ */
 export async function fetchRegistrationDocument(
   uri: string,
-  fetchImpl: typeof fetch = fetch,
-  signal?: AbortSignal,
+  options: RegistrationFetchOptions = {},
 ): Promise<unknown> {
   const trimmed = uri.trim();
   if (trimmed.startsWith("data:")) return parseDataUri(trimmed);
@@ -379,18 +415,24 @@ export async function fetchRegistrationDocument(
   } else {
     throw new Error("agentURI scheme is not https, ipfs, or data:application/json");
   }
-  const response = await fetchImpl(url, {
-    headers: { accept: "application/json" },
-    redirect: "follow",
-    signal: attemptSignal(12_000, signal),
-  });
-  if (!response.ok) throw new Error(`registration fetch HTTP ${response.status}`);
-  if (!response.url.startsWith("https://")) throw new Error("registration fetch did not stay on https");
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength > MAX_REGISTRATION_BYTES) throw new Error("registration file exceeds size limit");
+  let result: Awaited<ReturnType<typeof safeFetchJsonBytes>>;
+  try {
+    result = await safeFetchJsonBytes(url, options.fetchImpl, {
+      maxBytes: MAX_REGISTRATION_BYTES,
+      timeoutMs: 12_000,
+      signal: options.signal,
+      dnsLookup: options.dnsLookup,
+      connect: options.connect,
+      ca: options.ca,
+      acceptMediaType: registrationMediaType,
+    });
+  } catch (error) {
+    throw registrationTransportError(error);
+  }
+  if (!result.response.ok) throw new Error(`registration fetch HTTP ${result.response.status}`);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buffer));
+    parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(result.bytes));
   } catch {
     throw new Error("registration body is not JSON");
   }
@@ -427,6 +469,7 @@ export async function readIdentityOnChain(
     rpcUrls?: Record<string, string>;
     fetchImpl?: typeof fetch;
     signal?: AbortSignal;
+    dnsLookup?: SafeFetchOptions["dnsLookup"];
   } = {},
 ): Promise<ChainIdentityRead> {
   const notes: string[] = [];
@@ -536,7 +579,11 @@ export async function readIdentityOnChain(
     let registration: unknown;
     try {
       if (options.signal?.aborted) throw new Error("verification budget exceeded");
-      registration = await fetchRegistrationDocument(agentUri, options.fetchImpl ?? fetch, options.signal);
+      registration = await fetchRegistrationDocument(agentUri, {
+        fetchImpl: options.fetchImpl,
+        signal: options.signal,
+        dnsLookup: options.dnsLookup,
+      });
     } catch (error) {
       if (options.signal?.aborted) throw error;
       const detail = error instanceof Error ? error.message : String(error);
