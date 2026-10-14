@@ -1,4 +1,5 @@
 import http from "node:http";
+import net from "node:net";
 import type { AddressInfo, Socket } from "node:net";
 import { describe, expect, it } from "vitest";
 import { createVerificationServer, type VerifyLogEvent } from "../src/api.js";
@@ -244,6 +245,45 @@ describe("issue 12: client disconnect", () => {
       process.removeListener("unhandledRejection", onCrash);
       await close(server);
       await close(rpc);
+    }
+  });
+
+  it("treats a client half-close as a disconnect because Node ends that socket", async () => {
+    let seen: AbortSignal | undefined;
+    let entered: () => void = () => {};
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const server = createVerificationServer(
+      {
+        unsReader: (_name, context) => {
+          seen = context?.signal;
+          entered();
+          return new Promise((_resolve, reject) => {
+            context?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+          });
+        },
+      },
+      { maxVerifyMs: 60_000, maxConcurrentVerify: 1, logger() {} },
+    );
+    const base = await listen(server);
+    const port = Number(new URL(base).port);
+    const received: Buffer[] = [];
+    const socket = net.connect(port, "127.0.0.1");
+    const closed = new Promise<void>((resolve) => socket.on("close", () => resolve()));
+    socket.on("data", (chunk: Buffer) => received.push(chunk));
+    socket.on("error", () => {});
+    try {
+      socket.write("GET /verify/example.ai4 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+      await started;
+      socket.end();
+      await closed;
+      await waitFor(() => server.activeVerifications() === 0);
+      expect(seen?.aborted).toBe(true);
+      expect(Buffer.concat(received).length).toBe(0);
+    } finally {
+      socket.destroy();
+      await close(server);
     }
   });
 

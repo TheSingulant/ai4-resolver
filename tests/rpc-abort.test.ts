@@ -42,6 +42,7 @@ function hangRpc(): http.Server & { stats: { opened: number; closed: number; max
   const server = http.createServer((req, res) => {
     req.on("error", () => {});
     res.on("error", () => {});
+    server.emit("rpc-request");
   }) as http.Server & { stats: { opened: number; closed: number; maxOpen: number } };
   server.stats = stats;
   server.requestTimeout = 0;
@@ -54,6 +55,7 @@ function hangRpc(): http.Server & { stats: { opened: number; closed: number; max
     socket.on("close", () => {
       open -= 1;
       stats.closed += 1;
+      if (open === 0) server.emit("rpc-idle");
     });
   });
   return server;
@@ -81,6 +83,11 @@ describe("abortable JSON-RPC transport", () => {
   });
 
   it("aborts a hung ProxyReader call on budget without crashing", async () => {
+    // Deterministic version. The old test raced a 250 ms wall-clock budget against
+    // the first RPC socket open. Under CPU load the budget fired before any socket
+    // opened, so the verification ended early and waitFor(opened >= 1) timed out.
+    // Here the abort is triggered only after the hung RPC has received the request,
+    // through the same parent signal that runWithBudget combines with its timer.
     const crashes: unknown[] = [];
     const onUncaught = (error: unknown) => {
       crashes.push(error);
@@ -92,11 +99,12 @@ describe("abortable JSON-RPC transport", () => {
     process.on("unhandledRejection", onRejection);
     const rpc = hangRpc();
     const rpcBase = await listen(rpc);
+    const budget = new AbortController();
     let activeAtTimeout = -1;
     const server = createVerificationServer(
-      { rpcUrl: rpcBase },
+      { rpcUrl: rpcBase, signal: budget.signal },
       {
-        maxVerifyMs: 250,
+        maxVerifyMs: 60_000,
         maxConcurrentVerify: 1,
         logger: (event) => {
           if (event.transport_failure === "timeout") activeAtTimeout = server.activeVerifications();
@@ -104,12 +112,17 @@ describe("abortable JSON-RPC transport", () => {
       },
     );
     const base = await listen(server);
+    const requested = new Promise<void>((resolve) => rpc.once("rpc-request", () => resolve()));
     const first = fetch(`${base}/verify/example.ai4`);
     try {
-      await waitFor(() => rpc.stats.opened >= 1);
+      await requested;
+      expect(server.activeVerifications()).toBe(1);
+      expect(rpc.stats.opened).toBe(1);
       const second = await fetch(`${base}/verify/other.ai4`);
       expect(second.status).toBe(429);
       expect(server.activeVerifications()).toBe(1);
+      const idle = new Promise<void>((resolve) => rpc.once("rpc-idle", () => resolve()));
+      budget.abort();
       const response = await first;
       const text = await response.text();
       const body = JSON.parse(text) as {
@@ -126,16 +139,17 @@ describe("abortable JSON-RPC transport", () => {
       expect(text).not.toContain("request cancelled");
       expect(text).not.toContain("UNSUPPORTED_OPERATION");
       expect(activeAtTimeout).toBe(1);
-      await waitFor(() => server.activeVerifications() === 0 && rpc.stats.closed === rpc.stats.opened);
-      expect(rpc.stats.opened).toBeGreaterThan(0);
+      await idle;
+      await waitFor(() => server.activeVerifications() === 0);
+      expect(rpc.stats.opened).toBe(1);
       expect(rpc.stats.maxOpen).toBe(1);
       expect(rpc.stats.closed).toBe(rpc.stats.opened);
       const health = await fetch(`${base}/healthz`);
       expect(health.status).toBe(200);
       const third = await fetch(`${base}/verify/later.ai4`);
       expect(third.status).not.toBe(429);
+      await third.text();
       await waitFor(() => server.activeVerifications() === 0);
-      expect(server.activeVerifications()).toBe(0);
       await new Promise((resolve) => setImmediate(resolve));
       expect(crashes).toEqual([]);
     } finally {

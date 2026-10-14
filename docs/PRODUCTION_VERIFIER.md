@@ -53,7 +53,7 @@ Both stay available when verification slots are full.
 
 ## Concurrency and verification budget
 
-Only `/verify/{name}` takes a slot. The cap defaults to 20. There is no queue. The next verification after the cap returns HTTP 429 and `Retry-After`. `/healthz` and `/readyz` do not take a slot.
+Only `/verify/{name}` takes a slot. The cap defaults to 20. There is no queue. The next verification after the cap returns HTTP 429 without `Retry-After`. `/healthz` and `/readyz` do not take a slot.
 
 Each verification also has a wall-clock budget, default 75 seconds. That budget is separate from the per-hop manifest timeout. When the budget expires, leftover network work is aborted and the HTTP result is the existing protocol status `unavailable` with HTTP 422. The HTTP 422 can be sent at the budget. The concurrency slot stays occupied until that verification task settles, so timed-out work cannot accumulate past the cap. If the read has not finished, owner, namehash, and manifest fields are null. The JSON does not include a stack trace, a timeout class name, or a new status word.
 

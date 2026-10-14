@@ -378,6 +378,11 @@ export function createVerificationServer(
       active -= 1;
     };
     // Abort the verification when the client goes away before the response is written.
+    // ServerResponse "close" fires either after the response finished (writableEnded is
+    // then true, so nothing is aborted) or when the connection closed first. A client
+    // half-close (FIN after the request) also lands here: http.Server keeps
+    // httpAllowHalfOpen false, so Node aborts the request and ends the socket itself,
+    // and no response could be delivered. Cancelling in that case is correct.
     const client = new AbortController();
     const onClose = () => {
       if (!res.writableEnded) client.abort();
