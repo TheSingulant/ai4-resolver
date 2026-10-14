@@ -3,6 +3,18 @@ import https from "node:https";
 import { gunzipSync } from "node:zlib";
 import { FetchRequest, JsonRpcProvider, type FetchCancelSignal, type FetchGetUrlFunc } from "ethers";
 
+/**
+ * JSON-RPC status codes this transport refuses to hand back to ethers.
+ * 3xx: never follow or return a redirect. 429: never let ethers sleep and retry,
+ * because that backoff could outlive the verification budget while the
+ * concurrency slot is still counted. Both fail closed as transport errors.
+ */
+export function rejectedRpcStatus(statusCode: number): string | null {
+  if (statusCode >= 300 && statusCode < 400) return "rpc_redirect_rejected";
+  if (statusCode === 429) return "rpc_rate_limited";
+  return null;
+}
+
 function cancelled(): Error {
   const error = new Error("request cancelled");
   (error as NodeJS.ErrnoException).code = "CANCELLED";
@@ -100,6 +112,16 @@ export function createAbortableGetUrl(parent?: AbortSignal): FetchGetUrlFunc {
             parent?.removeEventListener("abort", onParent);
           } catch {
             // Listener cleanup must not change the response.
+          }
+          const rejected = rejectedRpcStatus(response.statusCode ?? 0);
+          if (rejected) {
+            try {
+              request.destroy();
+            } catch {
+              // Socket cleanup must not change the rejection.
+            }
+            reject(new Error(rejected));
+            return;
           }
           try {
             let body = chunks.length > 0 ? Buffer.concat(chunks) : null;

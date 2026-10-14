@@ -53,15 +53,30 @@ Both stay available when verification slots are full.
 
 ## Concurrency and verification budget
 
-Only `/verify/{name}` takes a slot. The cap defaults to 20. There is no queue. The next verification after the cap returns HTTP 429 and `Retry-After`. `/healthz` and `/readyz` do not take a slot.
+Only `/verify/{name}` takes a slot. The cap defaults to 20. There is no queue. The next verification after the cap returns HTTP 429 without `Retry-After`. `/healthz` and `/readyz` do not take a slot.
 
 Each verification also has a wall-clock budget, default 75 seconds. That budget is separate from the per-hop manifest timeout. When the budget expires, leftover network work is aborted and the HTTP result is the existing protocol status `unavailable` with HTTP 422. The HTTP 422 can be sent at the budget. The concurrency slot stays occupied until that verification task settles, so timed-out work cannot accumulate past the cap. If the read has not finished, owner, namehash, and manifest fields are null. The JSON does not include a stack trace, a timeout class name, or a new status word.
 
 The per-hop manifest timeout stays 12 seconds. Pinning, digest checks, and owner binding are unchanged.
 
+## Manifest DNS
+
+Manifest hostnames are resolved with an explicit DNS `Resolver`: A answers first, then AAAA. `/etc/hosts` and resolver search domains are not used. Pinning checks are unchanged. Details are in `SECURITY.md` under "Manifest DNS resolution".
+
+## Outbound JSON-RPC
+
+Polygon reads use `JsonRpcProvider` with a custom transport (`src/rpc-transport.ts`). Each RPC request has a 12 second timeout and is cancelled when the verification is aborted.
+
+- A 3xx response is rejected. The transport never follows `Location`.
+- A 429 response is rejected immediately. The transport does not let the provider sleep and retry, so a rate-limited RPC cannot hold a concurrency slot past `AI4_MAX_VERIFY_MS`. The verification fails closed through the normal error path, with no new status word.
+
+## Client disconnect
+
+If the client closes the connection before the response is written, the verification is aborted. The abort reaches UNS, RPC, and manifest requests through the same signal as the verification budget. The concurrency slot is released when the aborted task settles. Nothing is written to the closed connection, and the log line records `http_status` 499.
+
 ## CORS and version header
 
-Browser calls are allowed from `AI4_ALLOWED_ORIGIN` only. Methods are GET, HEAD, and OPTIONS. Credentials are not allowed. A missing `Origin` is a normal non-browser call and receives no `Access-Control-Allow-Origin`. A different `Origin` also receives no `Access-Control-Allow-Origin`. Responses include `Vary: Origin`. OPTIONS returns 204. Authorization is not an allowed request header in v0.1.
+Browser calls are allowed from `AI4_ALLOWED_ORIGIN` only. The origin must be `https://`. Plain `http://` is accepted only for `localhost`, `127.0.0.0/8`, and `[::1]`, for local development. Any other `http://` origin is invalid configuration and marks the process not ready. Methods are GET, HEAD, and OPTIONS. Credentials are not allowed. A missing `Origin` is a normal non-browser call and receives no `Access-Control-Allow-Origin`. A different `Origin` also receives no `Access-Control-Allow-Origin`. Responses include `Vary: Origin`. OPTIONS returns 204. A preflight from the allowed origin gets `Access-Control-Allow-Headers: Accept` only. The verifier takes no request body, so `Content-Type` is not allowed, and `Authorization` is not an allowed request header in v0.1.
 
 API responses include `X-AI4-Verifier-Version` as `<version>+<sha7>`. When no commit is set, the suffix is `unknown`. The header is not a filesystem path and does not carry secrets.
 
@@ -69,7 +84,7 @@ API responses include `X-AI4-Verifier-Version` as `<version>+<sha7>`. When no co
 
 Two limits stack:
 
-1. The process cap above, which returns 429 and `Retry-After: 1` with no queue.
+1. The process cap above, which returns 429 with no queue and no `Retry-After` header. The process cannot know when a slot will free, because an in-flight verification may run for up to `AI4_MAX_VERIFY_MS`, so it does not suggest a retry time.
 2. The example proxy, which allows 10 requests per minute per client IP, burst 5, and 8 concurrent connections per IP. Over the limit, the example returns 429 and `Retry-After: 60`.
 
 `/healthz` and `/readyz` in the example are not on that public counter, so a probe does not consume the name-verification budget. They have a separate connection cap of 32 per client address. Direct loopback checks also skip the proxy counter. The proxy allows GET, HEAD, and OPTIONS, rejects other methods, and rejects request bodies. Port 80 redirects to `https://` plus the configured server name, and it rejects a different Host. `X-Forwarded-For` is the immediate client address. `proxy_connect_timeout` is 5 seconds. `proxy_read_timeout` and `proxy_send_timeout` are 90 seconds, which is longer than the 75 second verification budget. The example does not enable a proxy cache.
@@ -88,7 +103,7 @@ Not logged by default: API keys, RPC URLs, query secrets, `Authorization`, the m
 
 ## Graceful shutdown
 
-On `SIGTERM` or `SIGINT` the process stops taking new verification work, `/readyz` returns 503, and in-flight verification may finish until the verification budget elapses. The example unit uses `TimeoutStopSec=90` and `KillSignal=SIGTERM`. A clean stop exits 0. If shutdown fails, the process logs a `shutdown_error` line and exits nonzero. A second signal during drain exits nonzero immediately. `/healthz` can still report liveness during the first-signal drain.
+On `SIGTERM` or `SIGINT` the process stops taking new verification work, `/readyz` returns 503, and in-flight verification may finish until the verification budget elapses. The example unit uses `TimeoutStopSec=90` and `KillSignal=SIGTERM`. `TimeoutStopSec` must exceed `AI4_MAX_VERIFY_MS` (default 75 seconds) with some margin. Otherwise systemd sends SIGKILL during the drain and in-flight requests are cut off. Raise both together. A clean stop exits 0. If shutdown fails, the process logs a `shutdown_error` line and exits nonzero. A second signal during drain exits nonzero immediately. `/healthz` can still report liveness during the first-signal drain.
 
 ## Security boundary
 
@@ -191,13 +206,15 @@ node ops/smoke-verifier.mjs http://127.0.0.1:8787
 
 `AI4_VERIFIER_URL` may be set instead of the argument. The script checks:
 
-- `GET /healthz` returns 200 with the metadata fields and `X-AI4-Verifier-Version`
-- `GET /readyz` returns 200
-- an invalid name returns 400
-- `ordinary-unchecked.ai4` returns a non-200 result and is not `verified`
-- JSON bodies do not contain a stack trace
+- Every request uses a 90 second timeout and does not follow redirects. A 3xx response fails the check that receives it.
+- `GET /healthz` returns 200, `ok: true`, `service: "ai4-domain-resolver"`, a non-empty `version`, and both `commit` and `built_at` keys.
+- `GET /readyz` returns 200 with `ok: true`.
+- `GET /verify/not-a-name` returns exactly 400.
+- `GET /verify/ordinary-unchecked.ai4` passes only as 400 with `error: "verification_failed"`, or 422 with a proof status of `unavailable`, `declared`, `conflict`, or `unsupported`. 200, 429, any 5xx, and any other status fail the smoke.
+- Every response carries `X-AI4-Verifier-Version` in the form `<version>+<7 alphanumeric characters>`, with no path separators.
+- No body contains a `stack` field, `node:internal`, `AbortError`, or a stack frame such as `at file:1:2`.
 
-It does not embed credentials and it does not require `architect.ai4` to be verified. A 400 result for an unregistered ordinary name is a successful smoke of this build. HTTP 200 on that name fails the smoke.
+It does not embed credentials and it does not require `architect.ai4` to be verified. A 400 result for an unregistered ordinary name is a successful smoke of this build.
 
 ## Preview and live
 

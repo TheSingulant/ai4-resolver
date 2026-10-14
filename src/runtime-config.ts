@@ -115,11 +115,24 @@ function parseOrigin(value: string | undefined, errors: string[]): string {
     push(errors, "AI4_ALLOWED_ORIGIN");
     return DEFAULT_ALLOWED_ORIGIN;
   }
+  if (url.protocol === "http:" && !isLoopbackOriginHost(url.hostname)) {
+    push(errors, "AI4_ALLOWED_ORIGIN");
+    return DEFAULT_ALLOWED_ORIGIN;
+  }
   if ((url.pathname !== "/" && url.pathname !== "") || url.search || url.hash) {
     push(errors, "AI4_ALLOWED_ORIGIN");
     return DEFAULT_ALLOWED_ORIGIN;
   }
   return url.origin;
+}
+
+/** Plain http browser origins are allowed only for localhost, 127.0.0.0/8, and [::1]. */
+export function isLoopbackOriginHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (host === "localhost" || host === "::1") return true;
+  const parts = host.split(".");
+  if (parts.length !== 4 || parts[0] !== "127") return false;
+  return parts.every((part) => /^(0|[1-9][0-9]{0,2})$/.test(part) && Number(part) <= 255);
 }
 
 function isLoopbackHost(hostname: string): boolean {

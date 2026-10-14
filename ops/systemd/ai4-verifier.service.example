@@ -16,6 +16,11 @@ EnvironmentFile=/etc/ai4-verifier/ai4-verifier.env
 ExecStart=/usr/bin/node dist/server.js
 Restart=on-failure
 RestartSec=3
+# Graceful shutdown: SIGTERM drains. New verification work gets 503 and
+# in-flight verification may run until AI4_MAX_VERIFY_MS (default 75000 ms).
+# TimeoutStopSec must be longer than AI4_MAX_VERIFY_MS plus a few seconds,
+# or systemd sends SIGKILL before the drain finishes. If you raise
+# AI4_MAX_VERIFY_MS, raise TimeoutStopSec with it.
 KillSignal=SIGTERM
 TimeoutStopSec=90
 NoNewPrivileges=true

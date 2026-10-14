@@ -296,7 +296,7 @@ export function createVerificationServer(
       headers["cache-control"] = "no-store";
       headers.allow = "GET, HEAD, OPTIONS";
       if (headers["access-control-allow-origin"]) {
-        headers["access-control-allow-headers"] = "Accept, Content-Type";
+        headers["access-control-allow-headers"] = "Accept";
         headers["access-control-max-age"] = "600";
       }
       res.writeHead(204, headers);
@@ -365,7 +365,8 @@ export function createVerificationServer(
     }
     if (active >= runtime.maxConcurrentVerify) {
       logVerify(normalized, 429, started, null, null);
-      writeJson(req, res, 429, { error: "too_many_requests" }, { "retry-after": "1" });
+      // No Retry-After: the process cap has no queue and cannot promise when a slot frees.
+      writeJson(req, res, 429, { error: "too_many_requests" });
       return;
     }
 
@@ -376,9 +377,21 @@ export function createVerificationServer(
       released = true;
       active -= 1;
     };
+    // Abort the verification when the client goes away before the response is written.
+    // ServerResponse "close" fires either after the response finished (writableEnded is
+    // then true, so nothing is aborted) or when the connection closed first. A client
+    // half-close (FIN after the request) also lands here: http.Server keeps
+    // httpAllowHalfOpen false, so Node aborts the request and ends the socket itself,
+    // and no response could be delivered. Cancelling in that case is correct.
+    const client = new AbortController();
+    const onClose = () => {
+      if (!res.writableEnded) client.abort();
+    };
+    res.once("close", onClose);
+    const parent = options.signal ? AbortSignal.any([options.signal, client.signal]) : client.signal;
     let outcome: BudgetResult;
     try {
-      outcome = await runWithBudget(runtime.maxVerifyMs, options.signal, (signal) =>
+      outcome = await runWithBudget(runtime.maxVerifyMs, parent, (signal) =>
         verifyName(normalized, { ...options, signal }),
       );
     } catch (error) {
@@ -387,6 +400,11 @@ export function createVerificationServer(
     }
     // The client can receive the timeout now. The slot stays until the task settles.
     void outcome.done.finally(release);
+    if (client.signal.aborted) {
+      logVerify(normalized, 499, started, null, null);
+      return;
+    }
+    res.removeListener("close", onClose);
     if (outcome.timedOut) {
       const body = unavailableVerification(normalized);
       logVerify(normalized, 422, started, body.proof_manifest.status, "timeout");

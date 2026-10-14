@@ -310,7 +310,7 @@ describe("verification server runtime", () => {
     }
   });
 
-  it("returns 429 with Retry-After once the verification cap is full and still serves health", async () => {
+  it("returns 429 without Retry-After once the verification cap is full and still serves health", async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -335,7 +335,7 @@ describe("verification server runtime", () => {
       await startedPromise;
       const second = await fetch(`${base}/verify/second.ai4`);
       expect(second.status).toBe(429);
-      expect(second.headers.get("retry-after")).toMatch(/^[1-9][0-9]*$/);
+      expect(second.headers.get("retry-after")).toBeNull();
       expect(await second.json()).toEqual({ error: "too_many_requests" });
       const healthStarted = Date.now();
       const health = await fetch(`${base}/healthz`);
