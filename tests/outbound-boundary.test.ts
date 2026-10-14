@@ -9,14 +9,15 @@ import { readProofKeys } from "../verify/lookup.js";
 /**
  * Architectural guard over the production build set (tsconfig.build.json includes).
  * Outbound JSON-RPC must go through src/rpc-transport.ts. Raw sockets and HTTP clients
- * are confined to the hardened transports. Global fetch is allowed only where the URL
- * is a fixed trusted origin, never for documents named by untrusted records.
+ * are confined to the hardened transports. Global fetch is not used at all, including
+ * through globalThis.fetch, globalThis["fetch"], or destructuring.
  */
 const ROOT = path.resolve(__dirname, "..");
 const RAW_RPC_ALLOWED = new Set(["src/rpc-transport.ts"]);
 const RAW_SOCKET_ALLOWED = new Set(["src/rpc-transport.ts", "src/safe-fetch.ts", "src/manifest-dns.ts"]);
-/** Unstoppable Domains Resolution and Profile APIs: fixed https://api.unstoppabledomains.com origin. */
-const GLOBAL_FETCH_ALLOWED = new Set(["src/uns.ts"]);
+/** No production file may call global fetch. Unstoppable API reads use the pinned client. */
+const GLOBAL_FETCH_ALLOWED = new Set<string>();
+const GLOBAL_OBJECTS = new Set(["globalThis", "global", "window", "self"]);
 
 function productionFiles(): string[] {
   const configPath = path.join(ROOT, "tsconfig.build.json");
@@ -29,6 +30,21 @@ interface Finding {
   file: string;
   line: number;
   kind: string;
+}
+
+function isGlobalObjectFetch(node: ts.Node): boolean {
+  if (ts.isPropertyAccessExpression(node)) {
+    return node.name.text === "fetch" && ts.isIdentifier(node.expression) && GLOBAL_OBJECTS.has(node.expression.text);
+  }
+  if (ts.isElementAccessExpression(node)) {
+    return ts.isIdentifier(node.expression) && GLOBAL_OBJECTS.has(node.expression.text)
+      && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === "fetch";
+  }
+  if (ts.isBindingElement(node)) {
+    const key = node.propertyName ?? node.name;
+    return (ts.isIdentifier(key) || ts.isStringLiteralLike(key)) && key.text === "fetch";
+  }
+  return false;
 }
 
 function isGlobalFetchValue(node: ts.Identifier): boolean {
@@ -63,6 +79,7 @@ function scan(file: string): Finding[] {
       if (["undici", "node-fetch", "axios", "got"].includes(mod)) add(node, `import ${mod}`);
     }
     if (ts.isIdentifier(node) && isGlobalFetchValue(node) && !GLOBAL_FETCH_ALLOWED.has(file)) add(node, "global fetch");
+    if (isGlobalObjectFetch(node) && !GLOBAL_FETCH_ALLOWED.has(file)) add(node, "global fetch alias");
     ts.forEachChild(node, visit);
   };
   visit(source);
@@ -99,6 +116,22 @@ describe("production outbound network boundary", () => {
     };
     visit(sample);
     expect(kinds).toEqual(["new JsonRpcProvider", "https.request", "global fetch"]);
+  });
+
+  it("detects globalThis.fetch, element access, and destructured aliases", () => {
+    const sample = ts.createSourceFile(
+      "y.ts",
+      'const a = globalThis.fetch; const b = globalThis["fetch"]; const { fetch: c } = globalThis; const { fetch } = self; const ok = client.fetch;',
+      ts.ScriptTarget.Latest,
+      true,
+    );
+    let hits = 0;
+    const visit = (node: ts.Node) => {
+      if (isGlobalObjectFetch(node)) hits += 1;
+      ts.forEachChild(node, visit);
+    };
+    visit(sample);
+    expect(hits).toBe(4);
   });
 });
 

@@ -5,8 +5,8 @@
  */
 
 import { Interface, getAddress, namehash } from "ethers";
-import { attemptSignal } from "./deadline.js";
 import { openJsonRpcProvider } from "./rpc-transport.js";
+import { safeFetchJsonBytes, type SafeFetchOptions } from "./safe-fetch.js";
 import type { UnsResolution } from "./types.js";
 
 export const POLYGON_CHAIN_REF = "137";
@@ -316,47 +316,97 @@ function recordMap(value: unknown): Record<string, string> {
   return records;
 }
 
-async function readJson(
-  url: string,
-  init: RequestInit,
-  fetchImpl: typeof fetch,
-  signal?: AbortSignal,
-): Promise<unknown> {
-  const response = await fetchImpl(url, { ...init, signal: attemptSignal(12_000, signal) });
-  if (!response.ok) {
-    throw new UnsError(`${url} returned HTTP ${response.status}`);
+/** The only origin the Unstoppable Resolution and Profile API reads may contact. */
+export const UD_API_ORIGIN = "https://api.unstoppabledomains.com";
+/** Exact body cap for Unstoppable API responses, measured after decompression: 1 MiB. */
+export const MAX_UD_API_BYTES = 1_048_576;
+export const UD_API_TIMEOUT_MS = 12_000;
+
+/**
+ * Transport options for Unstoppable API reads. Production passes none of these and
+ * uses the pinned HTTPS client. fetchImpl is a test hook that replaces only the HTTP
+ * exchange after the origin check and address pin; it never defaults to global fetch.
+ */
+export interface UdApiOptions {
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  dnsLookup?: SafeFetchOptions["dnsLookup"];
+  connect?: SafeFetchOptions["connect"];
+  ca?: SafeFetchOptions["ca"];
+  /** Tests only. Production uses UD_API_TIMEOUT_MS. */
+  timeoutMs?: number;
+}
+
+function udApiTransportError(error: unknown): UnsError {
+  const code = error instanceof Error ? error.message : "";
+  if (code === "manifest_redirect_limit" || code === "manifest_redirect_missing_location") {
+    return new UnsError("Unstoppable API request failed (ud_api_redirect_rejected)");
   }
-  return response.json() as Promise<unknown>;
+  if (/^manifest_[a-z_]+$/.test(code)) {
+    return new UnsError(`Unstoppable API request failed (${code.replace(/^manifest_/, "ud_api_")})`);
+  }
+  return new UnsError("Unstoppable API request failed (ud_api_transport_failed)");
+}
+
+/**
+ * Fixed-origin JSON GET against api.unstoppabledomains.com. HTTPS only, exact origin,
+ * no redirects (any 3xx fails and Location is never contacted), JSON media type
+ * required, body capped at MAX_UD_API_BYTES before parsing, 12 s timeout plus the
+ * caller's verification signal. Uses the pinned client, so proxy env is ignored.
+ * The authorization header, when given, is sent on this single request only.
+ */
+export async function fetchUdApiJson(
+  path: string,
+  options: UdApiOptions & { authorization?: string } = {},
+): Promise<unknown> {
+  if (!path.startsWith("/") || path.startsWith("//")) throw new UnsError("Unstoppable API path rejected");
+  const url = new URL(path, UD_API_ORIGIN);
+  if (url.origin !== UD_API_ORIGIN || url.username || url.password) {
+    throw new UnsError("Unstoppable API path rejected");
+  }
+  const initialHeaders: Record<string, string> = { accept: "application/json" };
+  if (options.authorization) initialHeaders.authorization = options.authorization;
+  let result: Awaited<ReturnType<typeof safeFetchJsonBytes>>;
+  try {
+    result = await safeFetchJsonBytes(url.toString(), options.fetchImpl, {
+      maxBytes: MAX_UD_API_BYTES,
+      maxRedirects: 0,
+      timeoutMs: options.timeoutMs ?? UD_API_TIMEOUT_MS,
+      signal: options.signal,
+      dnsLookup: options.dnsLookup,
+      connect: options.connect,
+      ca: options.ca,
+      initialHeaders,
+    });
+  } catch (error) {
+    throw udApiTransportError(error);
+  }
+  if (!result.response.ok) {
+    throw new UnsError(`Unstoppable API ${url.pathname.split("/")[1]} returned HTTP ${result.response.status}`);
+  }
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(result.bytes)) as unknown;
+  } catch {
+    throw new UnsError("Unstoppable API body is not JSON");
+  }
 }
 
 export async function readUnsViaResolutionApi(
   name: string,
   apiKey: string,
-  fetchImpl: typeof fetch = fetch,
-  signal?: AbortSignal,
+  options: UdApiOptions = {},
 ): Promise<UnsResolution> {
   const normalized = normalizeAi4Name(name);
-  const body = await readJson(
-    `https://api.unstoppabledomains.com/resolve/domains/${encodeURIComponent(normalized)}`,
-    { headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" } },
-    fetchImpl,
-    signal,
-  );
+  const body = await fetchUdApiJson(`/resolve/domains/${encodeURIComponent(normalized)}`, {
+    ...options,
+    authorization: `Bearer ${apiKey}`,
+  });
   return parseResolutionApiBody(normalized, body);
 }
 
-export async function readUnsViaProfileApi(
-  name: string,
-  fetchImpl: typeof fetch = fetch,
-  signal?: AbortSignal,
-): Promise<UnsResolution> {
+export async function readUnsViaProfileApi(name: string, options: UdApiOptions = {}): Promise<UnsResolution> {
   const normalized = normalizeAi4Name(name);
-  const body = await readJson(
-    `https://api.unstoppabledomains.com/profile/public/${encodeURIComponent(normalized)}`,
-    { headers: { accept: "application/json" } },
-    fetchImpl,
-    signal,
-  );
+  const body = await fetchUdApiJson(`/profile/public/${encodeURIComponent(normalized)}`, options);
   return parseProfileApiBody(normalized, body);
 }
 
@@ -366,7 +416,7 @@ export async function readUnsViaProfileApi(
  */
 export async function readUns(
   name: string,
-  options: { rpcUrl?: string | null; udApiKey?: string | null; fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+  options: { rpcUrl?: string | null; udApiKey?: string | null } & UdApiOptions = {},
 ): Promise<UnsResolution> {
   const errors: string[] = [];
   try {
@@ -375,11 +425,18 @@ export async function readUns(
     if (options.signal?.aborted) throw error;
     errors.push(error instanceof Error ? error.message : String(error));
   }
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const api: UdApiOptions = {
+    fetchImpl: options.fetchImpl,
+    signal: options.signal,
+    dnsLookup: options.dnsLookup,
+    connect: options.connect,
+    ca: options.ca,
+    timeoutMs: options.timeoutMs,
+  };
   if (options.udApiKey) {
     if (options.signal?.aborted) throw new UnsError("verification budget exceeded");
     try {
-      const viaApi = await readUnsViaResolutionApi(name, options.udApiKey, fetchImpl, options.signal);
+      const viaApi = await readUnsViaResolutionApi(name, options.udApiKey, api);
       viaApi.notes = [...viaApi.notes, `On-chain read failed first: ${errors.join(" | ")}`];
       return viaApi;
     } catch (error) {
@@ -389,7 +446,7 @@ export async function readUns(
   }
   if (options.signal?.aborted) throw new UnsError("verification budget exceeded");
   try {
-    const viaProfile = await readUnsViaProfileApi(name, fetchImpl, options.signal);
+    const viaProfile = await readUnsViaProfileApi(name, api);
     viaProfile.notes = [...viaProfile.notes, `On-chain read failed first: ${errors.join(" | ")}`];
     return viaProfile;
   } catch (error) {
