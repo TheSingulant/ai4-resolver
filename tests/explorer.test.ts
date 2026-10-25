@@ -60,6 +60,29 @@ describe("Names Explorer profile endpoint", () => {
       expect((await res.json()).error).toBe("simulation_not_live");
     } finally { await close(server); }
   });
+  it("does not claim an unresolved name is available", async () => {
+    const server = createVerificationServer({unsReader: async name => ({...found(name), owner: null, tokenId: null, found: false})}, {logger() {}});
+    const base=await start(server);
+    try {
+      const res=await fetch(base+"/profile/unknown.ai4");
+      expect(res.status).toBe(200);
+      const body=await res.json();
+      expect(body.ok).toBe(false);
+      expect(body.profile.resolution.owner_status).toBe("unavailable");
+      expect(body.profile.binding.status).toBe("unavailable");
+    } finally { await close(server); }
+  });
+  it("never grants execution permission when a name only resolves", async () => {
+    const server = createVerificationServer({unsReader: async name => found(name)}, {logger() {}});
+    const base=await start(server);
+    try {
+      const res=await fetch(base+"/profile/architect.ai4");
+      const body=await res.json();
+      expect(body.profile.authority.status).toBe("unavailable");
+      expect(body.profile.identity.agent_wallet.address).toBe(null);
+      expect(body.profile.wallets.payment).toEqual([]);
+    } finally { await close(server); }
+  });
   it("preserves verifier response and rejects incorrect methods",async () => {
     const server=createVerificationServer({unsReader: async name => found(name)},{logger() {}});
     const base=await start(server);
