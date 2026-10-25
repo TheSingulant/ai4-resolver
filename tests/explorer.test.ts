@@ -65,11 +65,21 @@ describe("Names Explorer profile endpoint", () => {
     const base=await start(server);
     try {
       const res=await fetch(base+"/profile/unknown.ai4");
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(404);
       const body=await res.json();
-      expect(body.ok).toBe(false);
-      expect(body.profile.resolution.owner_status).toBe("unavailable");
-      expect(body.profile.binding.status).toBe("unavailable");
+      expect(body).toEqual({ error: "name_not_found" });
+      expect(JSON.stringify(body)).not.toContain("available");
+    } finally { await close(server); }
+  });
+  it("distinguishes a read failure from an unregistered name", async () => {
+    const server = createVerificationServer({unsReader: async () => { throw new Error("rpc_unavailable"); }}, {logger() {}});
+    const base=await start(server);
+    try {
+      const res=await fetch(base+"/profile/architect.ai4");
+      expect(res.status).toBe(503);
+      const body=await res.json();
+      expect(body).toEqual({error:"lookup_unavailable"});
+      expect(JSON.stringify(body)).not.toContain("rpc_unavailable");
     } finally { await close(server); }
   });
   it("never grants execution permission when a name only resolves", async () => {
