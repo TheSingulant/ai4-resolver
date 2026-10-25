@@ -18,18 +18,19 @@ function field(parent, key, value) {
   row.append(label, text); parent.append(row);
 }
 function fill(id, entries) { const p = byId(id); p.replaceChildren(); for (const [k,v] of entries) field(p,k,v); }
-function statusText(s) { return s === "verified" ? "Verified (limited binding only)" : (s || "Unavailable"); }
+function bindingText(s) { return s === "verified" ? "Verified: owner-matched identity binding, not trust" : (s || "Unavailable"); }
+function proofText(s) { return s === "verified" ? "Verified: proof bytes and subject binding, not truth or authority" : (s || "Unavailable"); }
 function show(data) {
   const p = data?.profile;
   if (!p || p.schema_version !== "ai4.agent-profile.v0" || p.simulation || p.resolution?.source === "fixture") throw Error("No accepted live profile");
   const r = p.resolution, i = p.identity, b = p.binding, t = p.trust, a = p.authority;
-  fill("ownership", [["Name",p.name],["Registered",data.ok ? "Name found" : "Not found"],["UNS owner",r.owner],["Resolver",r.resolver],["Network",r.chain_name+" ("+r.chain+")"],["Namehash",r.namehash],["Record source",r.source],["Checked",data.checked_at || "Unknown"]]);
-  fill("identity", [["Standard",i.standard],["Identity pointer",i.caip19],["Agent registry",i.agent_registry],["Agent ID",i.agent_id],["NFT owner",i.nft_owner],["Binding",statusText(b.status)],["Rule",b.rule],["Overall",p.status.overall]]);
-  fill("proof", [["Manifest",statusText(t.proof_manifest.status)],["Declared SHA-256",t.proof_manifest.declared_sha256],["Computed SHA-256",t.proof_manifest.computed_sha256],["Manifest subject",t.proof_manifest.subject_name],["Authority policy",a.policy],["Authority status",a.status]]);
+  fill("ownership", [["Name",p.name],["Owner status",data.ok ? "Owner resolved" : "Owner unavailable"],["UNS owner",r.owner],["Resolver",r.resolver],["Network",r.chain_name+" ("+r.chain+")"],["Namehash",r.namehash],["Record source",r.source],["Checked",data.checked_at || "Unknown"],["Source limitation",r.source === "profile_api" ? "Public Profile API may omit unpublished records" : r.source === "proxy_reader" ? "Only known record keys are probed, not every possible on-chain key" : "Returned record set may not be complete"]]);
+  fill("identity", [["Standard",i.standard],["Identity pointer",i.caip19],["Agent registry",i.agent_registry],["Agent ID",i.agent_id],["NFT owner",i.nft_owner],["Identity binding",bindingText(b.status)],["Rule",b.rule],["Record completeness",p.status.overall]]);
+  fill("proof", [["Proof manifest",proofText(t.proof_manifest.status)],["Declared SHA-256",t.proof_manifest.declared_sha256],["Computed SHA-256",t.proof_manifest.computed_sha256],["Manifest subject",t.proof_manifest.subject_name],["Authority policy",a.policy],["Authority status",a.status]]);
   fill("services", [["MCP",p.services.mcp.endpoint],["MCP status",p.services.mcp.status],["A2A",p.services.a2a.endpoint],["A2A status",p.services.a2a.status],["Web",p.services.web.endpoint],["Web status",p.services.web.status]]);
-  fill("wallets", [["ERC-8004 agent wallet",i.agent_wallet.address],["Payment addresses",p.wallets.payment.length === 0 ? "None published in probed records" : p.wallets.payment.map(w => w.record_key+": "+w.address).join(" | ")]]);
+  fill("wallets", [["ERC-8004 agent wallet",i.agent_wallet.address],["Payment addresses",p.wallets.payment.length === 0 ? "No payment addresses in returned records" : p.wallets.payment.map(w => w.record_key+": "+w.address).join(" | ")]]);
   byId("raw").textContent = JSON.stringify(p,null,2);
-  results.hidden = false; status.textContent = data.ok ? "Live lookup complete. Identity binding and proof are separate checks." : "No registered owner reported for this name.";
+  results.hidden = false; status.textContent = data.ok ? "Read complete. Identity binding and proof are separate checks." : "The resolver could not establish a registered owner. This is not proof the name is available.";
 }
 let active = null;
 form.addEventListener("submit", async e => {
@@ -54,7 +55,7 @@ form.addEventListener("submit", async e => {
     const share = new URL(location.href); share.searchParams.set("name",name);
     history.replaceState(null,"",share);
   } catch(error) {
-    if (error.name !== "AbortError") status.textContent = error.message || "Lookup failed.";
+    if (error?.name !== "AbortError") status.textContent = error instanceof Error ? error.message : "Lookup failed.";
   } finally { if (active === current) {active=null;button.disabled=false;} }
 });
 const requested = new URL(location.href).searchParams.get("name");
