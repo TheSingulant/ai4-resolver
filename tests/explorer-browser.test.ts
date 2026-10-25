@@ -79,6 +79,10 @@ function liveResponse(profile = baseline): Response {
 describe("Names Explorer browser behavior (isolated DOM model)", () => {
   it("uses only local JavaScript and contains no checkout or wallet-signing UI", () => {
     expect(markup).toContain('src="./explorer.js"');
+    expect(markup).toContain('href="./explorer.css"');
+    expect(markup).not.toContain("<style>");
+    expect(markup).not.toMatch(/\sstyle=["']/);
+    expect(markup).not.toMatch(/<link[^>]+href=["']https?:/i);
     expect(markup).not.toMatch(/<script[^>]+src=["']https?:/i);
     expect(markup).not.toContain("window.ethereum");
     expect(markup).not.toContain("<iframe");
