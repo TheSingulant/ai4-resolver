@@ -5,6 +5,19 @@ import { describe, expect, it, vi } from "vitest";
 const script = readFileSync(new URL("../explorer/explorer.js", import.meta.url), "utf8");
 const markup = readFileSync(new URL("../explorer/index.html", import.meta.url), "utf8");
 const baseline = JSON.parse(readFileSync(new URL("../examples/architect.ai4.current.json", import.meta.url), "utf8"));
+// The historical example predates the proof-manifest extension. Model the current
+// AgentProfile schema explicitly for UI tests; this is not a fresh chain read.
+baseline.trust.proof_manifest = {
+  status: "unavailable", uri: null, final_url: null,
+  declared_sha256: null, computed_sha256: null,
+  schema_version: null, subject_name: null,
+  domain_binding: {
+    rule: "ai4-proof-domain-v0.1", name: "architect.ai4",
+    namehash: baseline.resolution.namehash, owner: baseline.resolution.owner,
+    record_keys: ["ai4.proof", "ai4.proof.sha256"],
+  },
+  notes: [],
+};
 
 class ElementStub {
   textContent = "";
