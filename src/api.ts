@@ -180,19 +180,19 @@ function corsHeaders(originHeader: string | string[] | undefined, allowedOrigin:
   return headers;
 }
 
-interface BudgetResult {
+interface BudgetResult<T> {
   timedOut: boolean;
-  value?: VerificationResponse;
+  value?: T;
   error?: unknown;
   /** Fulfills when the verification task settles, including after a timeout response. */
   done: Promise<void>;
 }
 
-async function runWithBudget(
+async function runWithBudget<T>(
   budgetMs: number,
   parent: AbortSignal | undefined,
-  work: (signal: AbortSignal) => Promise<VerificationResponse>,
-): Promise<BudgetResult> {
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<BudgetResult<T>> {
   if (parent?.aborted) return { timedOut: true, done: Promise.resolve() };
   const controller = new AbortController();
   const signal = parent ? AbortSignal.any([controller.signal, parent]) : controller.signal;
@@ -334,16 +334,18 @@ export function createVerificationServer(
       return;
     }
 
-    const match = /^\/verify\/([^/]+)$/.exec(url.pathname);
+    // Both routes use the same bounded, read-only resolver and concurrency controls.
+    const match = /^\/(verify|profile)\/([^/]+)$/.exec(url.pathname);
     if (!match) {
-      writeJson(req, res, 404, { error: "not_found", routes: ["/healthz", "/readyz", "/verify/{name.ai4}"] });
+      writeJson(req, res, 404, { error: "not_found", routes: ["/healthz", "/readyz", "/verify/{name.ai4}", "/profile/{name.ai4}"] });
       return;
     }
 
+    const profileRequest = match[1] === "profile";
     const started = Date.now();
     let rawName = "";
     try {
-      rawName = decodeURIComponent(match[1] ?? "");
+      rawName = decodeURIComponent(match[2] ?? "");
     } catch {
       logVerify("invalid", 400, started, null, null);
       writeJson(req, res, 400, { error: "verification_failed" });
@@ -389,10 +391,12 @@ export function createVerificationServer(
     };
     res.once("close", onClose);
     const parent = options.signal ? AbortSignal.any([options.signal, client.signal]) : client.signal;
-    let outcome: BudgetResult;
+    let outcome: BudgetResult<AgentProfile | VerificationResponse>;
     try {
       outcome = await runWithBudget(runtime.maxVerifyMs, parent, (signal) =>
-        verifyName(normalized, { ...options, signal }),
+        profileRequest
+          ? resolveAgent(normalized, { ...options, signal })
+          : verifyName(normalized, { ...options, signal }),
       );
     } catch (error) {
       release();
@@ -405,6 +409,11 @@ export function createVerificationServer(
       return;
     }
     res.removeListener("close", onClose);
+    if (outcome.timedOut && profileRequest) {
+      logVerify(normalized, 503, started, null, "timeout");
+      writeJson(req, res, 503, { error: "lookup_unavailable" });
+      return;
+    }
     if (outcome.timedOut) {
       const body = unavailableVerification(normalized);
       logVerify(normalized, 422, started, body.proof_manifest.status, "timeout");
@@ -412,13 +421,31 @@ export function createVerificationServer(
       return;
     }
     if (!outcome.value) {
-      logVerify(normalized, 400, started, null, null);
-      writeJson(req, res, 400, { error: "verification_failed" });
+      const status = profileRequest ? 503 : 400;
+      logVerify(normalized, status, started, null, null);
+      writeJson(req, res, status, { error: profileRequest ? "lookup_unavailable" : "verification_failed" });
       return;
     }
-    const status = outcome.value.ok ? 200 : 422;
-    logVerify(normalized, status, started, outcome.value.proof_manifest.status, classifyProofTransport(outcome.value));
-    writeJson(req, res, status, outcome.value);
+    if (profileRequest) {
+      const profile = outcome.value as AgentProfile;
+      // Fixture injection is exclusively for tests and internal demos, never a public live lookup.
+      if (profile.simulation || profile.resolution.source === "fixture") {
+        logVerify(normalized, 403, started, null, null);
+        writeJson(req, res, 403, { error: "simulation_not_live" });
+        return;
+      }
+      logVerify(normalized, 200, started, profile.trust.proof_manifest.status, null);
+      writeJson(req, res, 200, {
+        ok: profile.resolution.owner_status === "resolved",
+        checked_at: new Date().toISOString(),
+        profile,
+      });
+      return;
+    }
+    const verification = outcome.value as VerificationResponse;
+    const status = verification.ok ? 200 : 422;
+    logVerify(normalized, status, started, verification.proof_manifest.status, classifyProofTransport(verification));
+    writeJson(req, res, status, verification);
   }
 
   server.drain = () => {
