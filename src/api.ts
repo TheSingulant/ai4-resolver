@@ -421,9 +421,13 @@ export function createVerificationServer(
       return;
     }
     if (!outcome.value) {
-      const status = profileRequest ? 503 : 400;
+      const nameNotFound =
+        profileRequest && outcome.error instanceof ResolveError && outcome.error.code === "not_found";
+      const status = nameNotFound ? 404 : profileRequest ? 503 : 400;
       logVerify(normalized, status, started, null, null);
-      writeJson(req, res, status, { error: profileRequest ? "lookup_unavailable" : "verification_failed" });
+      writeJson(req, res, status, {
+        error: nameNotFound ? "name_not_found" : profileRequest ? "lookup_unavailable" : "verification_failed",
+      });
       return;
     }
     if (profileRequest) {
