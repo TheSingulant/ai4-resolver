@@ -100,7 +100,8 @@ describe("Names Explorer browser behavior (isolated DOM model)", () => {
     expect(browser.el("results").hidden).toBe(false);
     expect(valuesOf(browser.el("services"))).toContain(payload);
     expect(valuesOf(browser.el("proof"))).toContain(payload);
-    expect(browser.el("raw").textContent).toContain(payload);
+    expect(browser.el("raw").textContent).toContain("<img src=x onerror=");
+    expect(browser.el("raw").textContent).toContain("alert(1)");
     expect(browser.sharePaths).toEqual(["https://www.thesingulant.ai/names/?name=architect.ai4"]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
