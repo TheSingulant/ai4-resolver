@@ -46,6 +46,7 @@ form.addEventListener("submit", async e => {
     if (url.origin !== location.origin) throw Error("Explorer API must be same-origin");
     const response = await fetch(url,{signal:current.signal,headers:{Accept:"application/json"},credentials:"omit",cache:"no-store"});
     if (!response.ok) {
+      if(response.status===404) throw Error("Name not found in the resolver read. This is not proof the name is available for registration.");
       if(response.status===429) throw Error("The resolver is busy. Retry shortly.");
       if(response.status===503) throw Error("Resolver unavailable. Nothing was verified.");
       throw Error("Lookup failed. No ownership or proof conclusion can be drawn.");
