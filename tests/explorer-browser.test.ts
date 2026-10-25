@@ -78,7 +78,7 @@ describe("Names Explorer browser behavior (isolated DOM model)", () => {
     profile.services.mcp.status = "declared";
     profile.authority.policy = payload;
     const fetchMock = vi.fn(async () => liveResponse(profile));
-    const browser = makeBrowser(fetchMock as typeof fetch);
+    const browser = makeBrowser(fetchMock as unknown as typeof fetch);
     await browser.submit();
     expect(browser.el("results").hidden).toBe(false);
     expect(valuesOf(browser.el("services"))).toContain(payload);
@@ -89,7 +89,7 @@ describe("Names Explorer browser behavior (isolated DOM model)", () => {
   });
   it("rejects non-.ai4 input before a network request", async () => {
     const fetchMock = vi.fn(async () => liveResponse());
-    const browser = makeBrowser(fetchMock as typeof fetch);
+    const browser = makeBrowser(fetchMock as unknown as typeof fetch);
     browser.el("name").value = "not-an-ai4-domain.com";
     await browser.submit();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -97,7 +97,7 @@ describe("Names Explorer browser behavior (isolated DOM model)", () => {
   });
   it("treats 404 as unknown registration state, not availability", async () => {
     const fetchMock = vi.fn(async () => ({ ok: false, status: 404 }));
-    const browser = makeBrowser(fetchMock as typeof fetch);
+    const browser = makeBrowser(fetchMock as unknown as typeof fetch);
     await browser.submit();
     expect(browser.el("results").hidden).toBe(true);
     expect(browser.el("status").textContent).toContain("not proof the name is available");
@@ -105,7 +105,7 @@ describe("Names Explorer browser behavior (isolated DOM model)", () => {
   });
   it("refuses a cross-origin API base before any outbound call", async () => {
     const fetchMock = vi.fn(async () => liveResponse());
-    const browser = makeBrowser(fetchMock as typeof fetch, "https://attacker.example/profile/");
+    const browser = makeBrowser(fetchMock as unknown as typeof fetch, "https://attacker.example/profile/");
     await browser.submit();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(browser.el("status").textContent).toContain("same-origin");
@@ -113,7 +113,7 @@ describe("Names Explorer browser behavior (isolated DOM model)", () => {
   it("refuses simulated data even when the API incorrectly reports 200", async () => {
     const profile = structuredClone(baseline);
     profile.simulation = { label: "SIMULATED / NOT ON-CHAIN" };
-    const browser = makeBrowser((async () => liveResponse(profile)) as typeof fetch);
+    const browser = makeBrowser((async () => liveResponse(profile)) as unknown as typeof fetch);
     await browser.submit();
     expect(browser.el("results").hidden).toBe(true);
     expect(browser.el("status").textContent).toContain("No accepted live profile");
