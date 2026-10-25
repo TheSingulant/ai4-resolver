@@ -393,7 +393,7 @@ export function createVerificationServer(
     const parent = options.signal ? AbortSignal.any([options.signal, client.signal]) : client.signal;
     let outcome: BudgetResult<AgentProfile | VerificationResponse>;
     try {
-      outcome = await runWithBudget(runtime.maxVerifyMs, parent, (signal) =>
+      outcome = await runWithBudget<AgentProfile | VerificationResponse>(runtime.maxVerifyMs, parent, (signal) =>
         profileRequest
           ? resolveAgent(normalized, { ...options, signal })
           : verifyName(normalized, { ...options, signal }),
