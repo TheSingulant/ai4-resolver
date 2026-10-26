@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>AI⁴ Names Catalog | Private Local Preview</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#0b1020;color:#e8edfa}
+body{max-width:1120px;margin:auto;padding:28px 18px}h1{font-size:2rem;margin-bottom:6px}
+p,.muted{color:#aeb9d0}a{color:#8dbdff}button,input{font:inherit}
+input[type=search]{width:100%;max-width:420px;padding:12px;border-radius:9px;background:#141e32;color:white;border:1px solid #42526b}
+input[type=file]{max-width:100%}.toolbar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:22px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.card{padding:16px;background:#151f34;border:1px solid #2e3c55;border-radius:12px}
+.metric{font-size:1.7rem;font-weight:700}section{margin-top:30px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}th,td{padding:11px 8px;text-align:left;border-bottom:1px solid #35425a}
+.scroll{overflow:auto}td{white-space:nowrap}button{padding:8px 13px;border-radius:8px;border:1px solid #536782;background:#1e304d;color:white;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}.bars{display:grid;gap:8px}
+.barrow{display:grid;grid-template-columns:80px 1fr 55px;align-items:center;gap:12px;font-size:.85rem}
+.track{height:14px;border-radius:4px;background:#26364e;overflow:hidden}.fill{height:100%;background:#7daaff}
+.sr{position:absolute;left:-9999px}.warning{border-left:3px solid #d8aa63;padding:10px 14px;background:#241e1a}
+</style>
+</head>
+<body>
+<header><div class="muted">AI⁴ / THE SINGULANT · LOCAL REVIEW TOOL</div>
+<h1>Names Catalog</h1><p>Inspect the reviewed .ai4 mint inventory locally. The CSV stays in this browser tab; no upload, wallet, API key, or network request.</p>
+<p class="warning">Historical snapshot only. Current owner is not continuously verified. A registered name is not evidence of an active AI agent. Do not publish the underlying inventory until data rights are cleared.</p></header>
+<div class="toolbar"><label for="csv">Select reviewed inventory CSV: <input id="csv" type="file" accept=".csv,text/csv"></label></div>
+<p id="status" role="status" aria-live="polite">Choose a local CSV to begin.</p>
+<main id="content" hidden>
+<div class="grid">
+<div class="card"><div class="muted">Registered names</div><div id="total" class="metric"></div></div>
+<div class="card"><div class="muted">Snapshot holders</div><div id="holders" class="metric"></div></div>
+<div class="card"><div class="muted">Still with first recipient</div><div id="retention" class="metric"></div></div>
+<div class="card"><div class="muted">Confirmed active agents</div><div class="metric">Unknown</div></div>
+</div>
+<section><h2>Mint activity by month (UTC)</h2><div id="chart" class="bars" role="img" aria-label="Monthly mint counts"></div></section>
+<section><h2>Browse registrations</h2>
+<div class="toolbar"><label for="search">Filter names <input id="search" type="search" placeholder="Search .ai4 names"></label><span id="matches" class="muted"></span></div>
+<div class="scroll"><table><thead><tr><th>Name</th><th>Mint date (UTC)</th><th>Mint transaction</th><th>Owner at snapshot</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="toolbar"><button id="previous" type="button">Previous</button><span id="page"></span><button id="next" type="button">Next</button></div>
+</section></main>
+<script type="module" src="./catalog-preview.js"></script>
+</body></html>
