@@ -28,6 +28,12 @@ This is **not** a signed capability descriptor. It must not be used for automati
 6. Let a trusted local MCP host ask the existing Authority API pilot for a narrowly scoped assessment; independently check signature, expiry, subject, request ID and exact tool arguments.
 7. Even a signed `ALLOW` remains assessment evidence (`execution_authorized=false`) until a separately reviewed enforcement system is built.
 
+## Offline resolver-to-discovery acceptance test
+
+`tests/authority-discovery-integration.test.ts` runs `resolveAgent` with explicit simulated UNS fixtures, then passes the resulting `AgentProfile` to the new discovery projection. The test confirms that published MCP/authority URLs remain visible as *declarations* in the resolver profile but are not promoted to trusted usable endpoints in the discovery view. A name-only fixture must also remain without endpoints or authority. This test makes no external requests and does not require credentials.
+
+Run locally with `npm ci && npm test && npm run build`. These commands are an operator instruction, not a claim that CI or tests have passed. The current branch has not yet completed an observed test run.
+
 ## Local test plan
 
 - Typecheck, unit tests and build the resolver branch; run `tests/authority-discovery.test.ts`.
