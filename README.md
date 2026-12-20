@@ -11,7 +11,7 @@ architect.ai4
   → normalized AI⁴ AgentProfile
 ```
 
-This is a thin read-only adapter. It does not replace Unstoppable. `.ai4` ownership is not trust. ERC-8004 is still a Draft and can change. Singulant Proof and AI⁴ Authority are optional and are not identity. No token is required to resolve a name.
+The official read-only resolver for .ai4 agent identities. It builds on top of Unstoppable without replacing it. `.ai4` ownership is not trust. ERC-8004 is still a Draft and can change. Singulant Proof and AI⁴ Authority are optional and are not identity. No token is required to resolve a name.
 
 Identity is not trust. Unstoppable names the agent. ERC-8004 is the machine identity. MCP and A2A are service discovery. Proof is evidence. Authority is declared policy. A wallet signs or receives; it is not authorization to spend.
 
