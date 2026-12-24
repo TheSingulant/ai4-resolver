@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI⁴ Names Explorer | Read-only identity lookup</title>
+<meta name="description" content="Inspect a .ai4 name, its on-chain ownership, optional ERC-8004 binding and proof declarations. Identity is not trust.">
+<link rel="stylesheet" href="./explorer.css"></head><body><div class="wrap">
+<header><div class="logo">AI<b>⁴</b> <span>NAMES</span></div><span class="flag">READ-ONLY EXPLORER · v0.1</span></header>
+<main><h1>Discover an <span>AI identity.</span></h1>
+<p class="lead">Look up the owner of a .ai4 name on Polygon, inspect any published ERC-8004 identity binding, and see precisely what proof is available. A name alone does not authorize an agent.</p>
+<form id="search" autocomplete="off"><label for="name" class="sr-only">.ai4 name</label><input id="name" name="name" placeholder="architect.ai4" value="architect.ai4" maxlength="67" required spellcheck="false" autocapitalize="off"><button type="submit" id="lookup">Explore name</button></form>
+<p class="hint">No wallet connection, signatures, transactions or token requirement.</p><p id="status" role="status" aria-live="polite"></p>
+<section id="results" hidden aria-label="Resolved agent profile"><div class="panels">
+<div class="panel wide"><h2>NAME &amp; OWNERSHIP</h2><div id="ownership"></div></div>
+<div class="panel"><h2>ERC-8004 IDENTITY</h2><div id="identity"></div></div>
+<div class="panel"><h2>PROOF &amp; AUTHORITY</h2><div id="proof"></div></div>
+<div class="panel"><h2>AGENT SERVICES</h2><div id="services"></div></div>
+<div class="panel"><h2>WALLETS</h2><div id="wallets"></div></div>
+<div class="panel wide"><h2>RAW RESOLVER OUTPUT</h2><details><summary>Inspect JSON</summary><pre id="raw"></pre></details><p class="sub">This output is evidence of a read at a specific time, not permission to execute actions.</p></div>
+</div></section></main>
+<footer>Identity is not trust. A verified binding establishes only the limited relationship tested by the resolver. A verified proof manifest establishes data integrity and subject binding, not truth, safety, authorization or endorsement.</footer>
+</div><script type="module" src="./explorer.js"></script></body></html>
