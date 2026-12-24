@@ -22,6 +22,10 @@ import { createVerifyServer, dispatch } from "../verify/server.js";
 
 const PRODUCTION_ARTIFACT_SHA = "6a82795a091d5aa903cfacd063ea1250d2766a09450cfebe4e92099cf905cb29";
 
+// Current holder of architect.ai4 after the 2026-11-22 transfer. LIVE_OWNER stays the
+// owner recorded in the simulated fixtures.
+const CURRENT_ARCHITECT_OWNER = "0xEe6EB1CbEd38f170031F1657f8257DC113c314E1";
+
 interface ProtocolBody {
   ok?: boolean;
   name?: string;
@@ -104,7 +108,7 @@ describe("verifier integration", () => {
       expect(directBody.proof_manifest?.status).toBe("unavailable");
       expect(directBody.proof_manifest?.uri ?? null).toBeNull();
       expect(directBody.proof_manifest?.declared_sha256 ?? null).toBeNull();
-      expect(directBody.domain_binding?.owner).toBe(LIVE_OWNER);
+      expect(directBody.domain_binding?.owner).toBe(CURRENT_ARCHITECT_OWNER);
       expect(directBody.identity_binding).toBe("unavailable");
       expect(directBody.identity_display).toBeUndefined();
       expect(JSON.stringify(directBody)).not.toContain(PRODUCTION_MANIFEST_URL);
@@ -122,7 +126,7 @@ describe("verifier integration", () => {
       expect(display?.registry).toBe("0xa9a6A3626993D487d2Dbda3173cf58cA1a9D9e9f");
       expect(display?.tokenId).toBe(hashed.decimal);
       expect(display?.namehash).toBe(hashed.hex);
-      expect(display?.owner).toBe(LIVE_OWNER);
+      expect(display?.owner).toBe(CURRENT_ARCHITECT_OWNER);
       expect(display?.resolver).toMatch(/^0x[0-9a-fA-F]{40}$/);
       expect(display?.ownerDisagreement).toBe(false);
       expect(display?.namehashDisagreement).toBe(false);
@@ -133,7 +137,7 @@ describe("verifier integration", () => {
       const html = renderLive(outcome.view);
       expect(headline(html)).toBe("DOMAIN ACTIVATION PENDING");
       expect(html).toContain("Protocol status: unavailable");
-      expect(html).toContain(LIVE_OWNER);
+      expect(html).toContain(CURRENT_ARCHITECT_OWNER);
       expect(html).toContain("eip155:137 (Polygon)");
       expect(html).toContain("0xa9a6A3626993D487d2Dbda3173cf58cA1a9D9e9f");
       expect(html).toContain(hashed.decimal);
